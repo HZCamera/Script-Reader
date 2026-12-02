@@ -82,6 +82,7 @@ body.listening .tally{background:var(--live);box-shadow:0 0 0 4px color-mix(in s
 .row{display:flex;gap:8px;flex-wrap:wrap}
 .check{display:flex;gap:8px;align-items:flex-start;color:var(--muted);font-size:14px}
 .status{margin:0;font-size:14px;color:var(--live);min-height:1em}
+.cutrow{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .lib{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .lib li{display:flex;align-items:center;gap:8px;border:1px solid var(--rule);border-radius:8px;padding:6px 6px 6px 10px;background:var(--paper)}
 .lib li.cur{border-color:var(--ink)}
@@ -113,6 +114,10 @@ body.listening .tally{background:var(--live);box-shadow:0 0 0 4px color-mix(in s
 .dia{margin:0}
 .speech.now::before,.action.now::before{content:"";position:absolute;left:-1.1em;top:.6em;width:.5em;height:.5em;border-radius:50%;background:var(--live)}
 .action{position:relative}
+.cut{opacity:.4}
+.speech.cut{background:transparent;outline:1px dashed var(--rule)}
+.scene.cut{text-decoration:line-through}
+.cut .w{cursor:default}
 .w{cursor:pointer;border-radius:2px}
 .w.said{color:var(--said)}
 .w.next{text-decoration:underline 2px var(--live);text-underline-offset:.2em}
@@ -201,6 +206,13 @@ body.marking .w:hover{outline:1px dashed var(--mark);outline-offset:1px}
       <button class="tbtn primary" id="usePaste" type="button">Use pasted text</button>
       <button class="tbtn" id="useSample" type="button">Load sample scene</button>
       <button class="tbtn" id="closeSetup" type="button">Close</button>
+    </div>
+    <div id="cutRow" class="cutrow" hidden>
+      <span class="hint">Crossed-out sections (not shooting today)</span>
+      <div class="seg" role="group" aria-label="Crossed-out sections">
+        <button type="button" class="segb" data-cut="hide">Hide</button>
+        <button type="button" class="segb" data-cut="dim">Show dimmed</button>
+      </div>
     </div>
     <label class="check"><input type="checkbox" id="trackAction"> Follow stage directions too, for table reads where someone reads them aloud</label>
     <p id="status" class="status" role="status"></p>
@@ -358,25 +370,27 @@ function isHead(t){const r=t.replace(/^[A-Z]?\d+[A-Z]{0,3}\.?\s+/,'');return (/[
 const TITLE=/^(OMITTED|MAIN TITLES?|OPENING TITLES|TITLE CARD.*|COLD OPEN|TEASER|THE END|END (OF )?(EPISODE|TEASER|COLD OPEN|ACT \w+)|(END OF )?ACT (ONE|TWO|THREE|FOUR|FIVE|SIX|SEVEN|\d+)|SMASH CUT.*|CUT TO BLACK\.?|FADE (IN|OUT)[:.]?)$/;
 const SKIP=/^(\(?(MORE|CONTINUED|CONT'?D)\)?:?|\d+\.?|CONTINUED:?\s*(\(\d+\))?)$/i;
 function classify(lines,useIndent){
-  const out=[];let cur=null,lastAction=null,lastNum=null;
+  const out=[];let cur=null,lastAction=null,lastNum=null,cutNow=false;
+  const push=b=>{b.cut=cutNow;out.push(b)};
   for(let i=0;i<lines.length;i++){
     const L=lines[i];
     if(L.blank){cur=null;lastAction=null;continue}
+    if(!!L.cut!==cutNow){cutNow=!!L.cut;cur=null;lastAction=null}
     const t=L.text.replace(/^(\*\s*)+/,'').replace(/(\s*\*)+$/,'').trim();
     const cont=t.match(/^([A-Z]?\d+[A-Z]{0,3})?\s*CONTINUED:?\s*(\(\d+\))?\s*([A-Z]?\d+[A-Z]{0,3})?$/i);
-    if(cont){const n=L.num||cont[1]||cont[3];if(n&&n!==lastNum){out.push({type:'scene',text:'(continued)',num:n});lastNum=n;cur=null;lastAction=null}continue}
+    if(cont){const n=L.num||cont[1]||cont[3];if(n&&n!==lastNum){push({type:'scene',text:'(continued)',num:n});lastNum=n;cur=null;lastAction=null}continue}
     if(!t||SKIP.test(t))continue;
-    if(TITLE.test(t)){out.push({type:'trans',text:t});cur=null;lastAction=null;continue}
+    if(TITLE.test(t)){push({type:'trans',text:t});cur=null;lastAction=null;continue}
     const caps=/[A-Z]/.test(t)&&t===t.toUpperCase();
-    if(isHead(t)){const h=sceneHead(t,L.num);out.push({type:'scene',text:h.text,num:h.num});lastNum=h.num||lastNum;cur=null;lastAction=null;continue}
-    if(caps&&/(TO:|IN:|OUT\.|TO BLACK\.?)$/.test(t)){out.push({type:'trans',text:t});cur=null;lastAction=null;continue}
+    if(isHead(t)){const h=sceneHead(t,L.num);push({type:'scene',text:h.text,num:h.num});lastNum=h.num||lastNum;cur=null;lastAction=null;continue}
+    if(caps&&/(TO:|IN:|OUT\.|TO BLACK\.?)$/.test(t)){push({type:'trans',text:t});cur=null;lastAction=null;continue}
     const bare=t.replace(/\(.*?\)/g,'').replace(/\^$/,'').trim();
     const cueish=(caps&&t.length<=45&&bare.length>0&&!/[!?.,]$/.test(bare))||/^@/.test(t);
     const nxt=lines[i+1];
     if(cueish&&(useIndent?(L.dx>=95&&L.dx<240):(nxt&&!nxt.blank))){
       const ext=(t.match(/\((?!CONT)[^)]*\)/i)||[''])[0];
       const name=bare.replace(/^@/,'').replace(/\s+CONT'?D\.?$/i,'').replace(/\s+/g,' ').trim();
-      cur={type:'speech',char:name,ext,parts:[]};out.push(cur);lastAction=null;continue}
+      cur={type:'speech',char:name,ext,parts:[]};push(cur);lastAction=null;continue}
     if(cur&&(!useIndent||L.dx>=30)){
       const last=cur.parts[cur.parts.length-1];
       if(last&&last.type==='paren'&&!last.text.includes(')'))last.text+=' '+t;
@@ -385,9 +399,9 @@ function classify(lines,useIndent){
       else cur.parts.push({type:'dia',text:t});
       continue}
     cur=null;
-    if(lastAction)lastAction.text+=' '+t;else{lastAction={type:'action',text:t};out.push(lastAction)}
+    if(lastAction)lastAction.text+=' '+t;else{lastAction={type:'action',text:t};push(lastAction)}
   }
-  return out.map(b=>b.type==='speech'&&!b.parts.some(x=>x.type==='dia')?{type:'trans',text:b.char+(b.ext?' '+b.ext:'')}:b);
+  return out.map(b=>b.type==='speech'&&!b.parts.some(x=>x.type==='dia')?{type:'trans',text:b.char+(b.ext?' '+b.ext:''),cut:b.cut}:b);
 }
 function parseText(text){
   const raw=text.replace(/\t/g,'    ').split(/\r?\n/);
@@ -396,12 +410,37 @@ function parseText(text){
   const min=useIndent?Math.min(...ind):0;
   return classify(raw.map(l=>({text:l.trim(),blank:!l.trim(),dx:(l.match(/^ */)[0].length-min)*7.2})),useIndent);
 }
+// Crossed-out sections in production sides are a filled box (with an X) drawn over the text.
+async function findCutBoxes(page,pw,ph){
+  try{
+    const O=pdfjsLib.OPS,ol=await page.getOperatorList();
+    const mul=(a,b)=>[a[0]*b[0]+a[2]*b[1],a[1]*b[0]+a[3]*b[1],a[0]*b[2]+a[2]*b[3],a[1]*b[2]+a[3]*b[3],a[0]*b[4]+a[2]*b[5]+a[4],a[1]*b[4]+a[3]*b[5]+a[5]];
+    const ap=(m,x,y)=>[m[0]*x+m[2]*y+m[4],m[1]*x+m[3]*y+m[5]];
+    let ctm=[1,0,0,1,0,0],fill=[0,0,0],path=null;const st=[],out=[];
+    const white=c=>{if(typeof c==='string'){const v=parseInt(c.replace('#',''),16);return ((v>>16)&255)>235&&((v>>8)&255)>235&&(v&255)>235}return c&&c[0]>235&&c[1]>235&&c[2]>235};
+    ol.fnArray.forEach((f,i)=>{const a=ol.argsArray[i];
+      if(f===O.save||f===O.paintFormXObjectBegin){st.push([ctm,fill]);if(f===O.paintFormXObjectBegin&&a&&a[0])ctm=mul(ctm,a[0])}
+      else if(f===O.restore||f===O.paintFormXObjectEnd){const v=st.pop();if(v){ctm=v[0];fill=v[1]}}
+      else if(f===O.transform)ctm=mul(ctm,a);
+      else if(f===O.setFillRGBColor)fill=a;
+      else if(f===O.setFillGray)fill=[a[0]*255,a[0]*255,a[0]*255];
+      else if(f===O.constructPath){const mm=a&&a[2];if(mm&&mm.length===4){const p1=ap(ctm,mm[0],mm[2]),p2=ap(ctm,mm[1],mm[3]);
+        path=[Math.min(p1[0],p2[0]),Math.max(p1[0],p2[0]),Math.min(p1[1],p2[1]),Math.max(p1[1],p2[1])]}else path=null}
+      else if(f===O.fill||f===O.eoFill||f===O.fillStroke||f===O.eoFillStroke){
+        if(path&&!white(fill)){const w=path[1]-path[0],hh=path[3]-path[2];
+          if(w>=pw*0.5&&hh>=12&&w*hh<pw*ph*0.9)out.push(path)}
+        path=null}
+    });
+    return out;
+  }catch(_){return []}
+}
 async function parsePdf(file){
   pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
   const pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise;
   const rows=[];
   for(let p=1;p<=pdf.numPages;p++){
-    const page=await pdf.getPage(p);const h=page.getViewport({scale:1}).height;
+    const page=await pdf.getPage(p);const vp=page.getViewport({scale:1}),h=vp.height,pw=vp.width;
+    const cutBoxes=await findCutBoxes(page,pw,h);
     const tc=await page.getTextContent();
     const items=tc.items.filter(i=>i.str&&i.str.trim()&&Math.abs(i.transform[1])<0.01&&Math.abs(i.transform[2])<0.01&&!/^\*+$/.test(i.str.trim()))
       .map(i=>({x:i.transform[4],y:i.transform[5],w:i.width,s:i.str}));
@@ -418,7 +457,8 @@ async function parsePdf(file){
       while(its.length>1&&NUMRX.test(its[its.length-1].s.trim())){num=num||its[its.length-1].s.trim().replace(/\.$/,'');its.pop()}
       let text='';let end=null;
       for(const it of its){if(end!==null&&it.x-end>1.5&&!/\s$/.test(text))text+=' ';text+=it.s;end=it.x+it.w}
-      pageRows.push({text:text.replace(/\s+/g,' ').trim(),x:its[0].x,y:g.y,num,page:p,edge:g.y>h*0.88||g.y<h*0.1});
+      const cut=cutBoxes.some(b=>g.y>=b[2]-3&&g.y<=b[3]+3&&its[0].x>=b[0]-6&&its[0].x<=b[1]);
+      pageRows.push({text:text.replace(/\s+/g,' ').trim(),x:its[0].x,y:g.y,num,page:p,edge:g.y>h*0.88||g.y<h*0.1,cut});
     }
     const gaps=[];for(let i=1;i<pageRows.length;i++)gaps.push(pageRows[i-1].y-pageRows[i].y);
     const small=gaps.filter(x=>x>=4).sort((a,b)=>a-b);
@@ -436,12 +476,13 @@ async function parsePdf(file){
   if(!real.length)throw new Error('no text found. It may be a scanned PDF; paste the text instead');
   const long=real.filter(r=>r.text.length>25);
   const left=Math.min(...(long.length?long:real).map(r=>r.x));
-  return classify(rows.map(r=>r.blank?r:{text:r.text,dx:r.x-left,blank:false,num:r.num}),true);
+  return classify(rows.map(r=>r.blank?r:{text:r.text,dx:r.x-left,blank:false,num:r.num,cut:r.cut}),true);
 }
 
 /* ---------- scene order ---------- */
 let silent=false;
 function jumpTo(n){silent=true;hold=null;try{setPtr(n,'none')}finally{silent=false}heard=[]}
+let cutMode='hide';try{cutMode=localStorage.getItem('sp-cut')||'hide'}catch(_){}
 let sceneOrder='sides';try{sceneOrder=localStorage.getItem('sp-order')||'sides'}catch(_){}
 let scenes=[];
 function scKey(n){const m=String(n||'').match(/^(\d+)(.*)$/);return m?[+m[1],m[2]]:[Infinity,String(n||'')]}
@@ -482,24 +523,28 @@ function render(){
   scriptEl.textContent='';words=[];all=[];starts=[];hueOf={};scenes=[];
   const total=indexBlocks();nowSp=null;nextEl=null;ptr=0;heard=[];
   const order=[],counts={};
-  blocks.forEach(b=>{if(b.type==='speech'){if(!(b.char in counts)){counts[b.char]=0;order.push(b.char)}counts[b.char]++}});
+  blocks.forEach(b=>{if(b.type==='speech'&&!b.cut){if(!(b.char in counts)){counts[b.char]=0;order.push(b.char)}counts[b.char]++}});
+  blocks.forEach(b=>{if(b.type==='speech'&&b.cut&&!(b.char in counts)&&cutMode==='dim'){counts[b.char]=0;order.push(b.char)}});
+  const nCut=blocks.filter(b=>b.cut).length;$('#cutRow').hidden=!nCut;
   const savedCols=loadCols();
   order.forEach((c,i)=>hueOf[c]=c in savedCols?savedCols[c]:HUES[i%HUES.length]);
   closePalette();
   const frag=document.createDocumentFragment();
   for(const b of orderedBlocks()){
+    if(b.cut&&cutMode==='hide')continue;
+    const live=!b.cut;
     if(b.type==='scene'){
-      const h=el('h2','scene');if(b.num){h.append(el('span','scnum',b.num))}h.append(b.text);
-      h.dataset.sc=scenes.length;scenes.push({num:b.num,text:b.text,start:words.length,el:h});frag.append(h);continue}
-    if(b.type==='trans'){frag.append(el('p','trans',b.text));continue}
-    if(b.type==='action'){const p=el('p','action');if(trackAction)starts.push(words.length);addWords(p,b.text,p,trackAction,b.gBase);frag.append(p);continue}
-    const sp=el('div','speech');sp.style.setProperty('--h',hueOf[b.char]);sp.dataset.char=b.char;
+      const h=el('h2','scene'+(b.cut?' cut':''));if(b.num){h.append(el('span','scnum',b.num))}h.append(b.text);
+      h.dataset.sc=scenes.length;scenes.push({num:b.num,text:b.text+(b.cut?'  (not shooting)':''),start:words.length,el:h});frag.append(h);continue}
+    if(b.type==='trans'){frag.append(el('p','trans'+(b.cut?' cut':''),b.text));continue}
+    if(b.type==='action'){const p=el('p','action'+(b.cut?' cut':''));const tr=trackAction&&live;if(tr)starts.push(words.length);addWords(p,b.text,p,tr,b.gBase);frag.append(p);continue}
+    const sp=el('div','speech'+(b.cut?' cut':''));sp.style.setProperty('--h',hueOf[b.char]??0);sp.dataset.char=b.char;
     if(hidden.has(b.char))sp.classList.add('off');
     const cue=el('div','cue',b.char);if(b.ext)cue.append(' ',el('span','ext',b.ext));sp.append(cue);
     let first=true,base=b.gBase;
     for(const part of b.parts){
       if(part.type==='paren'){sp.append(el('div','paren',part.text));continue}
-      const p=el('p','dia');if(first){starts.push(words.length);first=false}addWords(p,part.text,sp,true,base);base+=countTokens(part.text);sp.append(p)}
+      const p=el('p','dia');if(first&&live){starts.push(words.length);first=false}addWords(p,part.text,sp,live,base);base+=countTokens(part.text);sp.append(p)}
     frag.append(sp);
   }
   scriptEl.append(frag);
@@ -555,13 +600,18 @@ function renderScenes(){
   bar.hidden=scenes.length<2;sel.textContent='';
   scenes.forEach((sc,i)=>sel.append(new Option((sc.num?sc.num+'  ':'')+sc.text,i)));
   const numbered=scenes.filter(x=>x.num).length>=2;
-  $('.seg').hidden=!numbered;
-  document.querySelectorAll('.segb').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.ord===sceneOrder)));
+  $('#scenebar .seg').hidden=!numbered;
+  document.querySelectorAll('[data-ord]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.ord===sceneOrder)));
 }
+function syncCutUI(){document.querySelectorAll('[data-cut]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.cut===cutMode)))}
+document.querySelectorAll('[data-cut]').forEach(b=>b.onclick=()=>{
+  if(cutMode===b.dataset.cut)return;cutMode=b.dataset.cut;try{localStorage.setItem('sp-cut',cutMode)}catch(_){}
+  syncCutUI();closeMarkSheet();render()});
+syncCutUI();
 function currentScene(){let c=0;scenes.forEach((sc,i)=>{if(sc.start<=ptr)c=i});return c}
 $('#sceneSel').onchange=e=>{const sc=scenes[+e.target.value];if(!sc)return;jumpTo(sc.start);
   sc.el.scrollIntoView({behavior:reduce?'auto':'smooth',block:'start'})};
-document.querySelectorAll('.segb').forEach(b=>b.onclick=()=>{
+document.querySelectorAll('[data-ord]').forEach(b=>b.onclick=()=>{
   if(sceneOrder===b.dataset.ord)return;
   sceneOrder=b.dataset.ord;try{localStorage.setItem('sp-order',sceneOrder)}catch(_){}
   closeMarkSheet();render();scrollTo({top:0});
