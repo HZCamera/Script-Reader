@@ -346,24 +346,29 @@ function banner(msg,ms){bannerEl.textContent=msg;bannerEl.hidden=false;clearTime
 const HEAD=/^(INT|EXT|EST|I\/E|INT\.?\/EXT)[\.\s\/]/i;
 function sceneHead(t,given){
   let num=given||null,rest=t.replace(/^\./,'');
-  const lead=rest.match(/^(\d+[A-Z]{0,2})\.?\s+(.*)$/);
+  const lead=rest.match(/^([A-Z]?\d+[A-Z]{0,3})\.?\s+(.*)$/);
   if(lead&&HEAD.test(lead[2])){num=num||lead[1];rest=lead[2]}
-  const trail=rest.match(/^(.*?)\s+(\d+[A-Z]{0,2})\.?$/);
+  const trail=rest.match(/^(.*?)\s+([A-Z]?\d+[A-Z]{0,3})\.?$/);
   if(trail&&num&&trail[2]===num)rest=trail[1];
   const fnt=rest.match(/^(.*?)\s*#([\w.-]+)#$/);
   if(fnt){num=num||fnt[2];rest=fnt[1]}
   return {num,text:rest.trim()};
 }
-function isHead(t){const r=t.replace(/^\d+[A-Z]{0,2}\.?\s+/,'');return (/[A-Z]/.test(r)&&r===r.toUpperCase()&&HEAD.test(r))||/^\.[A-Z]/.test(t)}
+function isHead(t){const r=t.replace(/^[A-Z]?\d+[A-Z]{0,3}\.?\s+/,'');return (/[A-Z]/.test(r)&&r===r.toUpperCase()&&HEAD.test(r))||/^\.[A-Z]/.test(t)}
+const TITLE=/^(OMITTED|MAIN TITLES?|OPENING TITLES|TITLE CARD.*|COLD OPEN|TEASER|THE END|END (OF )?(EPISODE|TEASER|COLD OPEN|ACT \w+)|(END OF )?ACT (ONE|TWO|THREE|FOUR|FIVE|SIX|SEVEN|\d+)|SMASH CUT.*|CUT TO BLACK\.?|FADE (IN|OUT)[:.]?)$/;
 const SKIP=/^(\(?(MORE|CONTINUED|CONT'?D)\)?:?|\d+\.?|CONTINUED:?\s*(\(\d+\))?)$/i;
 function classify(lines,useIndent){
-  const out=[];let cur=null,lastAction=null;
+  const out=[];let cur=null,lastAction=null,lastNum=null;
   for(let i=0;i<lines.length;i++){
     const L=lines[i];
     if(L.blank){cur=null;lastAction=null;continue}
-    const t=L.text;if(SKIP.test(t))continue;
+    const t=L.text.replace(/^(\*\s*)+/,'').replace(/(\s*\*)+$/,'').trim();
+    const cont=t.match(/^([A-Z]?\d+[A-Z]{0,3})?\s*CONTINUED:?\s*(\(\d+\))?\s*([A-Z]?\d+[A-Z]{0,3})?$/i);
+    if(cont){const n=L.num||cont[1]||cont[3];if(n&&n!==lastNum){out.push({type:'scene',text:'(continued)',num:n});lastNum=n;cur=null;lastAction=null}continue}
+    if(!t||SKIP.test(t))continue;
+    if(TITLE.test(t)){out.push({type:'trans',text:t});cur=null;lastAction=null;continue}
     const caps=/[A-Z]/.test(t)&&t===t.toUpperCase();
-    if(isHead(t)){const h=sceneHead(t,L.num);out.push({type:'scene',text:h.text,num:h.num});cur=null;lastAction=null;continue}
+    if(isHead(t)){const h=sceneHead(t,L.num);out.push({type:'scene',text:h.text,num:h.num});lastNum=h.num||lastNum;cur=null;lastAction=null;continue}
     if(caps&&/(TO:|IN:|OUT\.|TO BLACK\.?)$/.test(t)){out.push({type:'trans',text:t});cur=null;lastAction=null;continue}
     const bare=t.replace(/\(.*?\)/g,'').replace(/\^$/,'').trim();
     const cueish=(caps&&t.length<=45&&bare.length>0&&!/[!?.,]$/.test(bare))||/^@/.test(t);
@@ -382,7 +387,7 @@ function classify(lines,useIndent){
     cur=null;
     if(lastAction)lastAction.text+=' '+t;else{lastAction={type:'action',text:t};out.push(lastAction)}
   }
-  return out;
+  return out.map(b=>b.type==='speech'&&!b.parts.some(x=>x.type==='dia')?{type:'trans',text:b.char+(b.ext?' '+b.ext:'')}:b);
 }
 function parseText(text){
   const raw=text.replace(/\t/g,'    ').split(/\r?\n/);
@@ -398,7 +403,8 @@ async function parsePdf(file){
   for(let p=1;p<=pdf.numPages;p++){
     const page=await pdf.getPage(p);const h=page.getViewport({scale:1}).height;
     const tc=await page.getTextContent();
-    const items=tc.items.filter(i=>i.str&&i.str.trim()).map(i=>({x:i.transform[4],y:i.transform[5],w:i.width,s:i.str}));
+    const items=tc.items.filter(i=>i.str&&i.str.trim()&&Math.abs(i.transform[1])<0.01&&Math.abs(i.transform[2])<0.01&&!/^\*+$/.test(i.str.trim()))
+      .map(i=>({x:i.transform[4],y:i.transform[5],w:i.width,s:i.str}));
     const groups=[];
     for(const it of items){let g=groups.find(g=>Math.abs(g.y-it.y)<2.5);if(!g){g={y:it.y,items:[]};groups.push(g)}g.items.push(it)}
     groups.sort((a,b)=>b.y-a.y);
@@ -407,17 +413,25 @@ async function parsePdf(file){
       if(g.y>h-48||g.y<30)continue;
       const its=g.items.sort((a,b)=>a.x-b.x);
       let num=null;
-      while(its.length>1&&/^\d+[A-Z]{0,2}\.?$/.test(its[0].s.trim())){num=num||its[0].s.trim().replace(/\.$/,'');its.shift()}
-      while(its.length>1&&/^\d+[A-Z]{0,2}\.?$/.test(its[its.length-1].s.trim())){num=num||its[its.length-1].s.trim().replace(/\.$/,'');its.pop()}
+      const NUMRX=/^[A-Z]?\d+[A-Z]{0,3}\.?$/;
+      while(its.length>1&&NUMRX.test(its[0].s.trim())){num=num||its[0].s.trim().replace(/\.$/,'');its.shift()}
+      while(its.length>1&&NUMRX.test(its[its.length-1].s.trim())){num=num||its[its.length-1].s.trim().replace(/\.$/,'');its.pop()}
       let text='';let end=null;
       for(const it of its){if(end!==null&&it.x-end>1.5&&!/\s$/.test(text))text+=' ';text+=it.s;end=it.x+it.w}
-      pageRows.push({text:text.replace(/\s+/g,' ').trim(),x:its[0].x,y:g.y,num});
+      pageRows.push({text:text.replace(/\s+/g,' ').trim(),x:its[0].x,y:g.y,num,page:p,edge:g.y>h*0.88||g.y<h*0.1});
     }
     const gaps=[];for(let i=1;i<pageRows.length;i++)gaps.push(pageRows[i-1].y-pageRows[i].y);
-    const lh=gaps.length?gaps.slice().sort((a,b)=>a-b)[Math.floor(gaps.length/2)]:12;
+    const small=gaps.filter(x=>x>=4).sort((a,b)=>a-b);
+    const lh=small.length?small[Math.floor(small.length*0.15)]:12;
     pageRows.forEach((r,i)=>{if(i>0&&pageRows[i-1].y-r.y>lh*1.5)rows.push({blank:true});rows.push(r)});
     rows.push({blank:true});
   }
+  // drop running headers/footers: edge-of-page rows that repeat on several pages
+  const sig=r=>r.text.replace(/\d+/g,'#').replace(/\s+/g,' ').toUpperCase();
+  const pagesBySig=new Map();
+  rows.forEach(r=>{if(!r.blank&&r.edge){const k=sig(r);if(!pagesBySig.has(k))pagesBySig.set(k,new Set());pagesBySig.get(k).add(r.page)}});
+  const need=2;
+  for(let i=rows.length-1;i>=0;i--){const r=rows[i];if(!r.blank&&r.edge&&!/CONTINUED/i.test(r.text)&&pagesBySig.get(sig(r)).size>=need)rows.splice(i,1)}
   const real=rows.filter(r=>!r.blank);
   if(!real.length)throw new Error('no text found. It may be a scanned PDF; paste the text instead');
   const long=real.filter(r=>r.text.length>25);
