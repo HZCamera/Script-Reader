@@ -82,6 +82,14 @@ body.listening .tally{background:var(--live);box-shadow:0 0 0 4px color-mix(in s
 .row{display:flex;gap:8px;flex-wrap:wrap}
 .check{display:flex;gap:8px;align-items:flex-start;color:var(--muted);font-size:14px}
 .status{margin:0;font-size:14px;color:var(--live);min-height:1em}
+.lib{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.lib li{display:flex;align-items:center;gap:8px;border:1px solid var(--rule);border-radius:8px;padding:6px 6px 6px 10px;background:var(--paper)}
+.lib li.cur{border-color:var(--ink)}
+.lib .ln{flex:1;min-width:0;display:grid}
+.lib .lt{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lib .lm{font-size:12px;color:var(--muted)}
+#loadHead{padding-top:4px}
+#libWrap:not([hidden])+#loadHead{padding-top:12px;border-top:1px solid var(--rule)}
 .sec{padding-top:12px;border-top:1px solid var(--rule)}
 .microw{display:flex;gap:8px;flex-wrap:wrap}
 .microw select{flex:1 1 14rem;min-width:0;font:inherit;color:var(--ink);background:var(--paper);border:1px solid var(--rule);border-radius:8px;padding:8px;min-height:38px}
@@ -179,7 +187,12 @@ body.marking .w:hover{outline:1px dashed var(--mark);outline-offset:1px}
 
 <section id="setup" class="setup" hidden>
   <div class="setup-in">
-    <h2>Load sides</h2>
+    <div id="libWrap" hidden>
+      <h2>Saved sides</h2>
+      <p class="hint">Sides you load are kept in this browser so they're here next time. They aren't uploaded anywhere.</p>
+      <ul id="lib" class="lib"></ul>
+    </div>
+    <h2 id="loadHead">Load sides</h2>
     <p class="hint">PDF sides with selectable text work best; scanned pages have no text to read. You can also paste a scene with character names in capitals on their own line and the dialogue right underneath.</p>
     <label class="filebtn">Choose a PDF or text file<input type="file" id="file" accept=".pdf,.txt,.fountain,application/pdf,text/plain"></label>
     <label for="paste">Or paste the scene</label>
@@ -778,13 +791,59 @@ async function startListen(){
 function stopListen(){listening=false;$('#heardLine').hidden=true;try{rec&&rec.stop()}catch(_){}if(micTrack){micTrack.stop();micTrack=null}setListenUI();if(lock){lock.release().catch(()=>{});lock=null}}
 
 /* ---------- loading ---------- */
-function load(blocksIn,name){
+/* ---------- saved sides ---------- */
+const LIB_MAX=12;
+function libRead(){try{return JSON.parse(localStorage.getItem('sp-lib')||'[]')}catch(_){return []}}
+function libWrite(list){
+  while(list.length){
+    try{localStorage.setItem('sp-lib',JSON.stringify(list));return true}
+    catch(_){if(list.length===1)break;list.pop()}
+  }
+  return false;
+}
+function libSave(name,blks){
+  const list=libRead().filter(x=>x.name!==name);
+  list.unshift({name,blocks:blks,ts:Date.now()});
+  if(list.length>LIB_MAX)list.length=LIB_MAX;
+  const ok=libWrite(list);
+  try{localStorage.setItem('sp-last',name)}catch(_){}
+  return ok;
+}
+function libOpen(name){
+  const it=libRead().find(x=>x.name===name);if(!it)return false;
+  it.ts=Date.now();const list=libRead().filter(x=>x.name!==name);list.unshift(it);libWrite(list);
+  return load(it.blocks,it.name,true);
+}
+function libRemove(name){
+  libWrite(libRead().filter(x=>x.name!==name));
+  try{if(localStorage.getItem('sp-last')===name)localStorage.removeItem('sp-last')}catch(_){}
+  renderLib();
+}
+function ago(ts){const m=Math.round((Date.now()-ts)/60000);if(m<1)return 'just now';if(m<60)return m+' min ago';const h=Math.round(m/60);if(h<24)return h+' h ago';const d=Math.round(h/24);return d===1?'yesterday':d+' days ago'}
+function renderLib(){
+  const list=libRead(),ul=$('#lib');ul.textContent='';
+  $('#libWrap').hidden=!list.length;
+  list.forEach(it=>{
+    const li=el('li');if(it.name===docName)li.classList.add('cur');
+    const nScenes=it.blocks.filter(b=>b.type==='scene').length,nLines=it.blocks.filter(b=>b.type==='speech').length;
+    const info=el('div','ln');info.append(el('span','lt',it.name),el('span','lm',`${nScenes?nScenes+' scene'+(nScenes===1?'':'s')+' · ':''}${nLines} lines · opened ${ago(it.ts)}`));
+    const open=el('button','tbtn',it.name===docName?'Open now':'Open');open.type='button';open.disabled=it.name===docName;
+    open.onclick=()=>libOpen(it.name);
+    const del=el('button','tbtn','Remove');del.type='button';
+    del.onclick=()=>{if(del.dataset.armed!=='1'){del.dataset.armed='1';del.textContent='Tap to confirm';return}libRemove(it.name)};
+    li.append(info,open,del);ul.append(li);
+  });
+}
+function load(blocksIn,name,fromLib){
   if(!blocksIn.some(b=>b.type==='speech')){statusEl.textContent="Couldn't find any character names. Check that names are in capitals on their own line, with dialogue directly below.";return false}
   blocks=blocksIn;hidden.clear();docName=name;closeMarkSheet();
+  if(!fromLib&&name!=='Sample: The Truck'&&!libSave(name,blocksIn))banner("These sides are too large to keep in this browser, so they'll need loading again next time.",6000);
+  if(name==='Sample: The Truck'){try{localStorage.setItem('sp-last','Sample: The Truck')}catch(_){}}
   const n=render();
   $('#docname').textContent=name;$('#setup').hidden=true;$('#openSetup').setAttribute('aria-expanded','false');stopMeter();statusEl.textContent='';
   scrollTo({top:0});
-  banner(`Loaded ${n} character${n===1?'':'s'} and ${starts.length} lines. Tap a character to turn its highlight off, or tap any word to jump there.`,6000);
+  renderLib();
+  if(fromLib)banner(`Opened ${name}.`,3000);else banner(`Loaded ${n} character${n===1?'':'s'} and ${starts.length} lines. Tap a character to turn its highlight off, or tap any word to jump there.`,6000);
   return true;
 }
 $('#file').onchange=async e=>{
@@ -799,9 +858,11 @@ $('#file').onchange=async e=>{
   }catch(err){statusEl.textContent='Could not read that file: '+err.message+'.'}
   e.target.value='';
 };
-$('#usePaste').onclick=()=>{const t=$('#paste').value;if(!t.trim()){statusEl.textContent='Paste a scene into the box first.';return}load(parseText(t),'Pasted sides')};
+$('#usePaste').onclick=()=>{const t=$('#paste').value;if(!t.trim()){statusEl.textContent='Paste a scene into the box first.';return}const b=parseText(t);const sc=b.find(x=>x.type==='scene');
+  const stamp=new Date().toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+  load(b,'Pasted'+(sc?': '+(sc.num?sc.num+' ':'')+sc.text:'')+' ('+stamp+')')};
 $('#useSample').onclick=()=>load(parseText(SAMPLE),'Sample: The Truck');
-$('#openSetup').onclick=()=>{const s=$('#setup');s.hidden=!s.hidden;$('#openSetup').setAttribute('aria-expanded',String(!s.hidden));if(!s.hidden){scrollTo({top:0});listMics();if(meterStream===null&&$('#micFind').hidden)testMic()}else stopMeter()};
+$('#openSetup').onclick=()=>{const s=$('#setup');s.hidden=!s.hidden;if(!s.hidden)renderLib();$('#openSetup').setAttribute('aria-expanded',String(!s.hidden));if(!s.hidden){scrollTo({top:0});listMics();if(meterStream===null&&$('#micFind').hidden)testMic()}else stopMeter()};
 $('#closeSetup').onclick=()=>{$('#setup').hidden=true;$('#openSetup').setAttribute('aria-expanded','false');stopMeter()};
 $('#trackAction').onchange=e=>{trackAction=e.target.checked;closeMarkSheet();if(blocks.length)render()};
 $('#next').onclick=nextLine;$('#prev').onclick=prevLine;
@@ -827,7 +888,13 @@ addEventListener('keydown',e=>{
 });
 document.addEventListener('visibilitychange',()=>{if(listening&&document.visibilityState==='visible'&&navigator.wakeLock)navigator.wakeLock.request('screen').then(l=>lock=l).catch(()=>{})});
 
-blocks=parseText(SAMPLE);render();$('#docname').textContent='Sample: The Truck';
+(function boot(){
+  let last=null;try{last=localStorage.getItem('sp-last')}catch(_){}
+  const it=last&&libRead().find(x=>x.name===last);
+  if(it){blocks=it.blocks;docName=it.name;render();$('#docname').textContent=it.name}
+  else{blocks=parseText(SAMPLE);render();$('#docname').textContent='Sample: The Truck'}
+  renderLib();
+})();
 </script>
 
 </body>
