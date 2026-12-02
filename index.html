@@ -47,6 +47,16 @@ body.listening .tally{background:var(--live);box-shadow:0 0 0 4px color-mix(in s
 .tbtn{border:1px solid var(--rule);background:var(--btn);border-radius:8px;padding:6px 10px;cursor:pointer;min-height:34px}
 .primary{background:var(--ink);color:var(--paper);border-color:var(--ink);font-weight:500}
 
+.scenebar{display:flex;align-items:center;gap:8px;max-width:52rem;margin:8px auto 0;font-size:13px}
+@media (max-width:26rem){.scl{display:none}}
+.scl{color:var(--muted);text-transform:uppercase;letter-spacing:.08em;font-size:11px}
+.scenebar select{flex:1 1 0;min-width:0;font:inherit;color:var(--ink);background:var(--paper);border:1px solid var(--rule);border-radius:8px;padding:6px 8px;min-height:34px}
+.seg{display:inline-flex;border:1px solid var(--rule);border-radius:8px;overflow:hidden;flex:none}
+.segb{border:0;background:var(--btn);padding:6px 10px;cursor:pointer;min-height:34px;font-size:12px}
+.segb+.segb{border-left:1px solid var(--rule)}
+.segb[aria-pressed="true"]{background:var(--ink);color:var(--paper)}
+.scene{display:flex;gap:.8em;align-items:baseline;scroll-margin-top:12rem}
+.scnum{flex:none;min-width:2.2em;font-variant-numeric:tabular-nums}
 .chips{display:flex;gap:6px;overflow-x:auto;max-width:52rem;margin:8px auto 0;padding-bottom:2px;scrollbar-width:none}
 .chip{display:inline-flex;align-items:center;gap:2px;border:1px solid var(--rule);border-radius:999px;padding:2px 4px 2px 3px;white-space:nowrap;font-size:12px;letter-spacing:.06em;text-transform:uppercase;flex:none}
 .chip button{background:transparent;border:0;cursor:pointer;font:inherit;letter-spacing:inherit;text-transform:inherit;color:inherit;border-radius:999px}
@@ -151,6 +161,14 @@ body.marking .w:hover{outline:1px dashed var(--mark);outline-offset:1px}
     </div>
   </div>
   <div id="chips" class="chips" aria-label="Characters: tap a colour square to change it, tap a name to turn its highlight on or off"></div>
+  <div id="scenebar" class="scenebar" hidden>
+    <label class="scl" for="sceneSel">Scene</label>
+    <select id="sceneSel"></select>
+    <div class="seg" role="group" aria-label="Scene order">
+      <button type="button" class="segb" data-ord="sides"  title="Keep the order of the sides">Sides order</button>
+      <button type="button" class="segb" data-ord="number" title="Sort by scene number">Scene #</button>
+    </div>
+  </div>
   <div id="palette" class="palette" hidden>
     <span class="lbl">Colour for <b id="palName"></b></span>
     <span id="palSw" style="display:contents"></span>
@@ -232,7 +250,7 @@ body.marking .w:hover{outline:1px dashed var(--mark);outline-offset:1px}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
 <script>
-const SAMPLE=`INT. ALL-NIGHT DINER - 3 A.M.
+const SAMPLE=`14 INT. ALL-NIGHT DINER - 3 A.M. 14
 
 Rain on the windows. MARGO (40s, ferry captain's jacket) slides into a booth across from her brother TEDDY (30s), who hasn't touched his coffee.
 
@@ -284,7 +302,17 @@ Enough to fix the roof before winter.
 
 MARGO
 (quiet)
-Then you did the right thing.`;
+Then you did the right thing.
+
+9 EXT. GRAVEL ROAD - DAY (FLASHBACK) 9
+
+Young TEDDY (10) sits on the tailgate of an old truck, swinging his boots. Their DAD (40s) checks the tire.
+
+TEDDY
+Is it gonna make it to Hope?
+
+DAD
+It's made it everywhere else.`;
 
 const HUES=[52,330,140,205,28,275,172,0];
 const NUM={0:'zero',1:'one',2:'two',3:'three',4:'four',5:'five',6:'six',7:'seven',8:'eight',9:'nine',10:'ten',11:'eleven',12:'twelve',20:'twenty',100:'hundred'};
@@ -292,7 +320,7 @@ const $=s=>document.querySelector(s);
 const scriptEl=$('#script'),chipsEl=$('#chips'),statusEl=$('#status'),bannerEl=$('#banner'),progEl=$('#progress');
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 let blocks=[],words=[],starts=[],ptr=0,hidden=new Set(),hueOf={},trackAction=false,nowSp=null,nextEl=null,heard=[];
-let all=[],markers=new Map(),markMode=false,docName='Sample: The Truck',editIdx=-1,hold=null,holdTimer;
+let allTotal=0,all=[],markers=new Map(),markMode=false,docName='Sample: The Truck',editIdx=-1,hold=null,holdTimer;
 const WARN=6;
 
 function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
@@ -302,6 +330,18 @@ let bannerTimer;
 function banner(msg,ms){bannerEl.textContent=msg;bannerEl.hidden=false;clearTimeout(bannerTimer);if(ms)bannerTimer=setTimeout(()=>bannerEl.hidden=true,ms)}
 
 /* ---------- parsing ---------- */
+const HEAD=/^(INT|EXT|EST|I\/E|INT\.?\/EXT)[\.\s\/]/i;
+function sceneHead(t,given){
+  let num=given||null,rest=t.replace(/^\./,'');
+  const lead=rest.match(/^(\d+[A-Z]{0,2})\.?\s+(.*)$/);
+  if(lead&&HEAD.test(lead[2])){num=num||lead[1];rest=lead[2]}
+  const trail=rest.match(/^(.*?)\s+(\d+[A-Z]{0,2})\.?$/);
+  if(trail&&num&&trail[2]===num)rest=trail[1];
+  const fnt=rest.match(/^(.*?)\s*#([\w.-]+)#$/);
+  if(fnt){num=num||fnt[2];rest=fnt[1]}
+  return {num,text:rest.trim()};
+}
+function isHead(t){const r=t.replace(/^\d+[A-Z]{0,2}\.?\s+/,'');return (/[A-Z]/.test(r)&&r===r.toUpperCase()&&HEAD.test(r))||/^\.[A-Z]/.test(t)}
 const SKIP=/^(\(?(MORE|CONTINUED|CONT'?D)\)?:?|\d+\.?|CONTINUED:?\s*(\(\d+\))?)$/i;
 function classify(lines,useIndent){
   const out=[];let cur=null,lastAction=null;
@@ -310,7 +350,7 @@ function classify(lines,useIndent){
     if(L.blank){cur=null;lastAction=null;continue}
     const t=L.text;if(SKIP.test(t))continue;
     const caps=/[A-Z]/.test(t)&&t===t.toUpperCase();
-    if((caps&&/^(INT|EXT|EST|I\/E|INT\.?\/EXT)[\.\s\/]/i.test(t))||/^\.[A-Z]/.test(t)){out.push({type:'scene',text:t.replace(/^\./,'').replace(/\s+\d+[A-Z]?$/,'')});cur=null;lastAction=null;continue}
+    if(isHead(t)){const h=sceneHead(t,L.num);out.push({type:'scene',text:h.text,num:h.num});cur=null;lastAction=null;continue}
     if(caps&&/(TO:|IN:|OUT\.|TO BLACK\.?)$/.test(t)){out.push({type:'trans',text:t});cur=null;lastAction=null;continue}
     const bare=t.replace(/\(.*?\)/g,'').replace(/\^$/,'').trim();
     const cueish=(caps&&t.length<=45&&bare.length>0&&!/[!?.,]$/.test(bare))||/^@/.test(t);
@@ -353,11 +393,12 @@ async function parsePdf(file){
     for(const g of groups){
       if(g.y>h-48||g.y<30)continue;
       const its=g.items.sort((a,b)=>a.x-b.x);
-      while(its.length>1&&/^\d+[A-Z]?\.?$/.test(its[0].s.trim()))its.shift();
-      while(its.length>1&&/^\d+[A-Z]?\.?$/.test(its[its.length-1].s.trim()))its.pop();
+      let num=null;
+      while(its.length>1&&/^\d+[A-Z]{0,2}\.?$/.test(its[0].s.trim())){num=num||its[0].s.trim().replace(/\.$/,'');its.shift()}
+      while(its.length>1&&/^\d+[A-Z]{0,2}\.?$/.test(its[its.length-1].s.trim())){num=num||its[its.length-1].s.trim().replace(/\.$/,'');its.pop()}
       let text='';let end=null;
       for(const it of its){if(end!==null&&it.x-end>1.5&&!/\s$/.test(text))text+=' ';text+=it.s;end=it.x+it.w}
-      pageRows.push({text:text.replace(/\s+/g,' ').trim(),x:its[0].x,y:g.y});
+      pageRows.push({text:text.replace(/\s+/g,' ').trim(),x:its[0].x,y:g.y,num});
     }
     const gaps=[];for(let i=1;i<pageRows.length;i++)gaps.push(pageRows[i-1].y-pageRows[i].y);
     const lh=gaps.length?gaps.slice().sort((a,b)=>a-b)[Math.floor(gaps.length/2)]:12;
@@ -368,43 +409,78 @@ async function parsePdf(file){
   if(!real.length)throw new Error('no text found. It may be a scanned PDF; paste the text instead');
   const long=real.filter(r=>r.text.length>25);
   const left=Math.min(...(long.length?long:real).map(r=>r.x));
-  return classify(rows.map(r=>r.blank?r:{text:r.text,dx:r.x-left,blank:false}),true);
+  return classify(rows.map(r=>r.blank?r:{text:r.text,dx:r.x-left,blank:false,num:r.num}),true);
+}
+
+/* ---------- scene order ---------- */
+let silent=false;
+function jumpTo(n){silent=true;hold=null;try{setPtr(n,'none')}finally{silent=false}heard=[]}
+let sceneOrder='sides';try{sceneOrder=localStorage.getItem('sp-order')||'sides'}catch(_){}
+let scenes=[];
+function scKey(n){const m=String(n||'').match(/^(\d+)(.*)$/);return m?[+m[1],m[2]]:[Infinity,String(n||'')]}
+function scCmp(a,b){const x=scKey(a),y=scKey(b);return x[0]-y[0]||x[1].localeCompare(y[1])}
+function countTokens(t){return t.split(/\s+/).filter(Boolean).length}
+function indexBlocks(){
+  let g=0;
+  for(const b of blocks){
+    b.gBase=g;
+    if(b.type==='action')g+=countTokens(b.text);
+    else if(b.type==='speech')for(const pt of b.parts)if(pt.type==='dia')g+=countTokens(pt.text);
+  }
+  return g;
+}
+function orderedBlocks(){
+  const segs=[];let cur={num:null,pre:true,blocks:[],i:0};segs.push(cur);
+  blocks.forEach(b=>{if(b.type==='scene'){cur={num:b.num,pre:false,blocks:[],i:segs.length};segs.push(cur)}cur.blocks.push(b)});
+  let last=null;segs.forEach(sg=>{if(!sg.pre){sg.key=sg.num||last;if(sg.num)last=sg.num}});
+  if(sceneOrder==='number'){
+    const pre=segs.filter(x=>x.pre),rest=segs.filter(x=>!x.pre);
+    rest.sort((a,b)=>(a.key&&b.key?scCmp(a.key,b.key):0)||a.i-b.i);
+    return pre.concat(rest).flatMap(x=>x.blocks);
+  }
+  return segs.flatMap(x=>x.blocks);
 }
 
 /* ---------- render ---------- */
-function addWords(p,text,owner,tracked){
+function addWords(p,text,owner,tracked,base){
+  let k=0;
   text.split(/(\s+)/).forEach(tok=>{
     if(!tok)return;if(/^\s+$/.test(tok)){p.append(tok);return}
     const s=el('span','w',tok);const n=norm(tok);
-    s.dataset.g=all.length;const rec={n,el:s,sp:owner,at:0};all.push(rec);
+    s.dataset.g=all.length;const rec={n,el:s,sp:owner,at:0,og:base+k++};all.push(rec);
     if(n&&tracked){s.dataset.i=words.length;words.push(rec)}
     p.append(s)});
 }
 function render(){
-  scriptEl.textContent='';words=[];all=[];starts=[];hueOf={};nowSp=null;nextEl=null;ptr=0;heard=[];
+  scriptEl.textContent='';words=[];all=[];starts=[];hueOf={};scenes=[];
+  const total=indexBlocks();nowSp=null;nextEl=null;ptr=0;heard=[];
   const order=[],counts={};
   blocks.forEach(b=>{if(b.type==='speech'){if(!(b.char in counts)){counts[b.char]=0;order.push(b.char)}counts[b.char]++}});
   const savedCols=loadCols();
   order.forEach((c,i)=>hueOf[c]=c in savedCols?savedCols[c]:HUES[i%HUES.length]);
   closePalette();
   const frag=document.createDocumentFragment();
-  for(const b of blocks){
-    if(b.type==='scene'){frag.append(el('h2','scene',b.text));continue}
+  for(const b of orderedBlocks()){
+    if(b.type==='scene'){
+      const h=el('h2','scene');if(b.num){h.append(el('span','scnum',b.num))}h.append(b.text);
+      h.dataset.sc=scenes.length;scenes.push({num:b.num,text:b.text,start:words.length,el:h});frag.append(h);continue}
     if(b.type==='trans'){frag.append(el('p','trans',b.text));continue}
-    if(b.type==='action'){const p=el('p','action');if(trackAction)starts.push(words.length);addWords(p,b.text,p,trackAction);frag.append(p);continue}
+    if(b.type==='action'){const p=el('p','action');if(trackAction)starts.push(words.length);addWords(p,b.text,p,trackAction,b.gBase);frag.append(p);continue}
     const sp=el('div','speech');sp.style.setProperty('--h',hueOf[b.char]);sp.dataset.char=b.char;
     if(hidden.has(b.char))sp.classList.add('off');
     const cue=el('div','cue',b.char);if(b.ext)cue.append(' ',el('span','ext',b.ext));sp.append(cue);
-    let first=true;
+    let first=true,base=b.gBase;
     for(const part of b.parts){
       if(part.type==='paren'){sp.append(el('div','paren',part.text));continue}
-      const p=el('p','dia');if(first){starts.push(words.length);first=false}addWords(p,part.text,sp,true);sp.append(p)}
+      const p=el('p','dia');if(first){starts.push(words.length);first=false}addWords(p,part.text,sp,true,base);base+=countTokens(part.text);sp.append(p)}
     frag.append(sp);
   }
   scriptEl.append(frag);
   let nextT=words.length;
   for(let g=all.length-1;g>=0;g--){if(all[g].el.dataset.i!==undefined)nextT=+all[g].el.dataset.i;all[g].at=nextT}
   renderChips(order,counts);
+  allTotal=total;
+  renderScenes();
   loadMarks();
   setPtr(0,'none');
   return order.length;
@@ -447,9 +523,25 @@ $('#palHue').oninput=e=>{if(palChar){setHue(palChar,+e.target.value);e.target.st
 $('#palDone').onclick=closePalette;
 
 /* ---------- position ---------- */
+function renderScenes(){
+  const bar=$('#scenebar'),sel=$('#sceneSel');
+  bar.hidden=scenes.length<2;sel.textContent='';
+  scenes.forEach((sc,i)=>sel.append(new Option((sc.num?sc.num+'  ':'')+sc.text,i)));
+  const numbered=scenes.filter(x=>x.num).length>=2;
+  $('.seg').hidden=!numbered;
+  document.querySelectorAll('.segb').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.ord===sceneOrder)));
+}
+function currentScene(){let c=0;scenes.forEach((sc,i)=>{if(sc.start<=ptr)c=i});return c}
+$('#sceneSel').onchange=e=>{const sc=scenes[+e.target.value];if(!sc)return;jumpTo(sc.start);
+  sc.el.scrollIntoView({behavior:reduce?'auto':'smooth',block:'start'})};
+document.querySelectorAll('.segb').forEach(b=>b.onclick=()=>{
+  if(sceneOrder===b.dataset.ord)return;
+  sceneOrder=b.dataset.ord;try{localStorage.setItem('sp-order',sceneOrder)}catch(_){}
+  closeMarkSheet();render();scrollTo({top:0});
+  banner(sceneOrder==='number'?'Scenes sorted by scene number.':'Scenes back in the order of the sides.',3000)});
 function setPtr(n,scroll){
   n=Math.max(0,Math.min(words.length,n));
-  if(n>ptr){for(const [,m] of markers)if(m.at>=ptr&&m.at<n){hold=m.label;clearTimeout(holdTimer);holdTimer=setTimeout(()=>{hold=null;updateCue()},1800)}}
+  if(n>ptr&&!silent){for(const [,m] of markers)if(m.at>=ptr&&m.at<n){hold=m.label;clearTimeout(holdTimer);holdTimer=setTimeout(()=>{hold=null;updateCue()},1800)}}
   else if(n<ptr)hold=null;
   const lo=Math.min(ptr,n),hi=Math.max(ptr,n);
   for(let i=lo;i<hi;i++)words[i].el.classList.toggle('said',i<n);
@@ -460,6 +552,7 @@ function setPtr(n,scroll){
   const newBlock=sp!==nowSp;
   if(newBlock){if(nowSp)nowSp.classList.remove('now');nowSp=sp;if(sp)sp.classList.add('now')}
   const k=starts.filter(s=>s<=ptr).length;
+  if(scenes.length>1){const c=String(currentScene());if($('#sceneSel').value!==c)$('#sceneSel').value=c}
   progEl.textContent=starts.length?`Line ${Math.max(1,k)} of ${starts.length}`:'';
   updateCue();
   if(w&&scroll!=='none')follow(w.el,scroll==='jump'||newBlock);
@@ -494,13 +587,14 @@ document.querySelectorAll('#flashOpts [data-fl]').forEach(b=>b.onclick=()=>{
   flashOn=true;flashLvl=b.dataset.fl;applyFlash();flashCue(true)});
 $('#flashTest').onclick=()=>flashCue(true);
 applyFlash();
-function markKey(){return 'sp-mk2:'+docName+':'+all.length}
-function saveMarks(){try{localStorage.setItem(markKey(),JSON.stringify([...markers].map(([g,m])=>[g,m.label])))}catch(_){}
+function markKey(){return 'sp-mk2:'+docName+':'+allTotal}
+function saveMarks(){try{localStorage.setItem(markKey(),JSON.stringify([...markers].map(([g,m])=>[all[g].og,m.label])))}catch(_){}
   $('#markMode').textContent=markers.size?`Marks (${markers.size})`:'Marks'}
 function loadMarks(){
   markers=new Map();hold=null;
   let saved=[];try{saved=JSON.parse(localStorage.getItem(markKey())||'[]')}catch(_){}
-  saved.forEach(([g,l])=>{if(all[g])placeMark(g,l)});
+  const byOg=new Map(all.map((r,g)=>[r.og,g]));
+  saved.forEach(([og,l])=>{if(byOg.has(og))placeMark(byOg.get(og),l)});
   $('#markMode').textContent=markers.size?`Marks (${markers.size})`:'Marks';
 }
 function placeMark(g,label){
@@ -514,7 +608,7 @@ function updateCue(){
   const strip=$('#cueStrip');
   let up=null;for(const [g,m] of markers)if(m.at>=ptr&&(!up||m.at<up.m.at||(m.at===up.m.at&&g<up.g)))up={g,m};
   markers.forEach(m=>{m.el.classList.toggle('hit',m.at<ptr);
-    if(m.at<=ptr&&!m.fired){m.fired=true;if(listening||ptr>0)flashCue()}else if(m.at>ptr)m.fired=false});
+    if(m.at<=ptr&&!m.fired){m.fired=true;if(!silent&&(listening||ptr>0))flashCue()}else if(m.at>ptr)m.fired=false});
   const d=up?up.m.at-ptr:Infinity;
   if(d<=WARN){
     $('#cueLabel').textContent=up.m.label;
@@ -716,7 +810,7 @@ scriptEl.onclick=e=>{
   const mk=e.target.closest('.mk');if(mk){openMarkSheet(+mk.dataset.mk);return}
   const w=e.target.closest('.w');if(!w||w.dataset.g===undefined)return;
   if(markMode){openMarkSheet(+w.dataset.g);return}
-  setPtr(w.dataset.i!==undefined?+w.dataset.i:all[+w.dataset.g].at);heard=[]};
+  jumpTo(w.dataset.i!==undefined?+w.dataset.i:all[+w.dataset.g].at);follow(all[+w.dataset.g].el)};
 
 let fs=18;try{fs=+localStorage.getItem('sp-fs')||18}catch(_){}
 function applyFs(){document.documentElement.style.setProperty('--fs',fs+'px');try{localStorage.setItem('sp-fs',fs)}catch(_){}}
