@@ -839,6 +839,10 @@ async function startListen(){
     track(heard.concat(norms(interim)).slice(-8))};
   rec.onerror=e=>{
     if(e.error&&e.error!=='no-speech'&&e.error!=='aborted'){hl.hidden=false;hl.textContent='';hl.append(el('b',null,'Mic error: '),e.error)}
+    if(micTrack&&!e.retried&&['audio-capture','not-allowed','service-not-allowed','bad-grammar','language-not-supported'].includes(e.error)){
+      const name=($('#micSel').selectedOptions[0]||{}).textContent||'the chosen mic';
+      micTrack.stop();micTrack=null;micId='';try{localStorage.setItem('sp-mic','')}catch(_){}$('#micSel').value='';
+      stopListen();banner(`Couldn't listen through ${name} (${e.error}), so the app switched back to the system default mic. Try Listen again.`,8000);return}
     if(onDevice&&(e.error==='language-not-supported'||e.error==='service-not-allowed')){onDevice=false;try{localStorage.removeItem('sp-local')}catch(_){}$('#localSR').checked=false;stopListen();startListen();return}
     if(['not-allowed','service-not-allowed','audio-capture'].includes(e.error)){stopListen();banner(MIC_MSG)}
     else if(e.error==='network'){stopListen();banner('Speech recognition needs an internet connection. Check the connection and press Listen again.')}};
