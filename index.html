@@ -144,6 +144,11 @@ body.marking .w:hover{outline:1px dashed var(--mark);outline-offset:1px}
 .flash{position:fixed;inset:0;z-index:50;pointer-events:none;background:var(--flash);opacity:0}
 .flash.go{animation:flash var(--flash-ms,700ms) ease-out}
 @keyframes flash{0%{opacity:0}12%{opacity:var(--flash-peak,.55)}100%{opacity:0}}
+.marksbar{max-width:40rem;width:100%;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:13px}
+.mbl{color:var(--muted)}
+.amk{display:none;font:700 .55em/1.3 var(--f-ui);letter-spacing:.05em;text-transform:uppercase;color:var(--mark);border:1px dashed var(--mark);border-radius:3px;padding:.1em .35em;margin-left:.4em;vertical-align:.25em;white-space:nowrap}
+body.autocues .amk{display:inline-block}
+.amk.hit{opacity:.45}
 .cue-strip{max-width:40rem;width:100%;margin:0 auto;box-sizing:border-box;display:flex;justify-content:space-between;align-items:center;gap:12px;border-radius:8px;padding:8px 12px;background:color-mix(in srgb,var(--mark) 14%,var(--chrome));border:1px solid var(--mark);font-weight:700;letter-spacing:.04em;text-transform:uppercase}
 .cue-strip .when{font-variant-numeric:tabular-nums;color:var(--mark);white-space:nowrap}
 .cue-strip.now{background:var(--mark);color:var(--mark-ink)}
@@ -228,6 +233,14 @@ body.marking .w:hover{outline:1px dashed var(--mark);outline-offset:1px}
     <p class="hint" id="micHint">Pick the mic closest to the cast, such as a lav receiver or the boom feed through an audio interface. The bar moves when the selected mic hears sound.</p>
 
     <h2 class="sec">Mark cues</h2>
+    <div class="cutrow">
+      <span class="hint">Cue at the end of each line, with the next speaker as the label</span>
+      <div class="seg" role="group" aria-label="Line-end cues">
+        <button type="button" class="segb" data-auto="off">Off</button>
+        <button type="button" class="segb" data-auto="change">Speaker change</button>
+        <button type="button" class="segb" data-auto="every">Every line</button>
+      </div>
+    </div>
     <p class="hint">Flash the screen when a mark is hit, for your peripheral vision.</p>
     <input type="checkbox" id="flashOn" checked hidden>
     <div class="row" id="flashOpts">
@@ -253,6 +266,14 @@ body.marking .w:hover{outline:1px dashed var(--mark);outline-offset:1px}
 
 <nav class="transport" aria-label="Scene controls">
   <div id="cueStrip" class="cue-strip" role="status" hidden><span id="cueLabel"></span><span id="cueWhen" class="when"></span></div>
+  <div id="marksbar" class="marksbar" hidden>
+    <span class="mbl">Cue at the end of each line</span>
+    <div class="seg" role="group" aria-label="Line-end cues">
+        <button type="button" class="segb" data-auto="off">Off</button>
+        <button type="button" class="segb" data-auto="change">Speaker change</button>
+        <button type="button" class="segb" data-auto="every">Every line</button>
+      </div>
+  </div>
   <div id="mksheet" class="mksheet" hidden>
     <div class="head">Focus mark before “<b id="mkWord"></b>”</div>
     <div id="mkQuick" class="quick"></div>
@@ -554,6 +575,7 @@ function render(){
   allTotal=total;
   renderScenes();
   loadMarks();
+  buildAutoCues();
   setPtr(0,'none');
   return order.length;
 }
@@ -618,7 +640,7 @@ document.querySelectorAll('[data-ord]').forEach(b=>b.onclick=()=>{
   banner(sceneOrder==='number'?'Scenes sorted by scene number.':'Scenes back in the order of the sides.',3000)});
 function setPtr(n,scroll){
   n=Math.max(0,Math.min(words.length,n));
-  if(n>ptr&&!silent){for(const [,m] of markers)if(m.at>=ptr&&m.at<n){hold=m.label;clearTimeout(holdTimer);holdTimer=setTimeout(()=>{hold=null;updateCue()},1800)}}
+  if(n>ptr&&!silent){for(const {m} of allCues())if(m.at>=ptr&&m.at<n){hold=m.label;clearTimeout(holdTimer);holdTimer=setTimeout(()=>{hold=null;updateCue()},1800)}}
   else if(n<ptr)hold=null;
   const lo=Math.min(ptr,n),hi=Math.max(ptr,n);
   for(let i=lo;i<hi;i++)words[i].el.classList.toggle('said',i<n);
@@ -681,11 +703,44 @@ function placeMark(g,label){
   if(all[g].at<ptr)f.classList.add('hit');
 }
 function removeMark(i){const m=markers.get(i);if(m){m.el.remove();markers.delete(i)}}
+let autoMode='off';try{autoMode=localStorage.getItem('sp-auto')||'off'}catch(_){}
+let autoCues=[];
+function buildAutoCues(){
+  scriptEl.querySelectorAll('.amk').forEach(e=>e.remove());
+  autoCues=[];
+  document.body.classList.toggle('autocues',autoMode!=='off');
+  if(autoMode==='off')return;
+  const lastOf=new Map();
+  words.forEach((w,i)=>{if(w.sp.classList.contains('speech'))lastOf.set(w.sp,i)});
+  for(const [sp,i] of lastOf){
+    const own=sp.dataset.char,at=i+1;
+    let next=null;for(let j=at;j<words.length;j++){const c=words[j].sp.dataset.char;if(c){next=c;break}}
+    if(autoMode==='change'&&(!next||next===own))continue;
+    const label=next&&next!==own?'Rack to '+next:'End of line';
+    const tag=el('span','amk',next&&next!==own?'▸ '+next:'▸ end');tag.title='Line-end cue: '+label;
+    words[i].el.after(tag);
+    autoCues.push({at,label,el:tag,fired:at<=ptr,auto:true});
+  }
+}
+function allCues(){
+  const list=[];for(const [g,m] of markers)list.push({g,m});
+  autoCues.forEach((m,k)=>{if(![...markers.values()].some(x=>x.at===m.at))list.push({g:1e9+k,m})});
+  return list;
+}
+function setAutoMode(v){
+  autoMode=v;try{localStorage.setItem('sp-auto',v)}catch(_){}
+  document.querySelectorAll('[data-auto]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.auto===v)));
+  if(words.length){buildAutoCues();updateCue()}
+}
+document.querySelectorAll('[data-auto]').forEach(b=>b.onclick=()=>setAutoMode(b.dataset.auto));
+document.querySelectorAll('[data-auto]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.auto===autoMode)));
 function updateCue(){
   const strip=$('#cueStrip');
-  let up=null;for(const [g,m] of markers)if(m.at>=ptr&&(!up||m.at<up.m.at||(m.at===up.m.at&&g<up.g)))up={g,m};
-  markers.forEach(m=>{m.el.classList.toggle('hit',m.at<ptr);
-    if(m.at<=ptr&&!m.fired){m.fired=true;if(!silent&&(listening||ptr>0))flashCue()}else if(m.at>ptr)m.fired=false});
+  const cues=allCues();
+  let up=null;for(const c of cues)if(c.m.at>=ptr&&(!up||c.m.at<up.m.at||(c.m.at===up.m.at&&c.g<up.g)))up=c;
+  let flashed=false;
+  cues.forEach(({m})=>{m.el.classList.toggle('hit',m.at<ptr);
+    if(m.at<=ptr&&!m.fired){m.fired=true;if(!flashed&&!silent&&(listening||ptr>0)){flashed=true;flashCue()}}else if(m.at>ptr)m.fired=false});
   const d=up?up.m.at-ptr:Infinity;
   if(d<=WARN){
     $('#cueLabel').textContent=up.m.label;
@@ -716,6 +771,7 @@ function openMarkSheet(g){
 function closeMarkSheet(){$('#mksheet').hidden=true;editIdx=-1}
 function setMarkMode(on){
   markMode=on;$('#markMode').setAttribute('aria-pressed',String(on));document.body.classList.toggle('marking',on);
+  $('#marksbar').hidden=!on;
   if(on)banner('Marks on: tap a word to place a focus mark before it. Tap a mark to edit it. Press Marks again when you’re done.',6000);
   else{closeMarkSheet();bannerEl.hidden=true}
 }
