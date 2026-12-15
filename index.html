@@ -138,6 +138,8 @@ body.listening .tally{background:var(--live);box-shadow:0 0 0 4px color-mix(in s
   padding-top:10px;padding-bottom:calc(10px + env(safe-area-inset-bottom,0px));
   padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
 .transport .tbtn{min-width:5.5rem;min-height:44px}
+.transport .topb{min-width:0;display:inline-flex;align-items:center;gap:4px;padding:0 12px}
+@media (max-width:26rem){.transport .tbtn{min-width:4.4rem}.transport .topb{min-width:0;padding:0 10px}.tr-row{gap:6px}.listen{padding:0 14px}}
 .listen{display:inline-flex;align-items:center;gap:8px;border-radius:999px;border:1px solid var(--live);background:transparent;color:var(--live);font-weight:700;padding:0 20px;min-height:48px;cursor:pointer;letter-spacing:.04em;text-transform:uppercase;font-size:13px}
 .listen .dot{width:10px;height:10px;border-radius:50%;background:var(--live)}
 .listen[aria-pressed="true"]{background:var(--live);color:var(--live-ink)}
@@ -302,6 +304,7 @@ body.autocues .amk{display:inline-block}
   </div>
   <div id="heardLine" class="heard" aria-live="polite" hidden></div>
   <div class="tr-row">
+    <button class="tbtn topb" id="top" type="button" title="Back to the top of this scene (T)"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M5 3h14v2H5zM12 7l6 6h-4v8h-4v-8H6z"/></svg><span>Top</span></button>
     <button class="tbtn" id="prev" type="button">Back</button>
     <button class="listen" id="listen" type="button" aria-pressed="false"><span class="dot"></span><span id="listenLabel">Listen</span></button>
     <button class="tbtn" id="next" type="button">Next</button>
@@ -1118,6 +1121,15 @@ $('#useSample').onclick=()=>load(parseText(SAMPLE),'Sample: The Truck');
 $('#openSetup').onclick=()=>{const s=$('#setup');s.hidden=!s.hidden;if(!s.hidden)renderLib();$('#openSetup').setAttribute('aria-expanded',String(!s.hidden));if(!s.hidden){scrollTo({top:0});listMics();if(meterStream===null&&$('#micFind').hidden)testMic()}else stopMeter()};
 $('#closeSetup').onclick=()=>{$('#setup').hidden=true;$('#openSetup').setAttribute('aria-expanded','false');stopMeter()};
 $('#trackAction').onchange=e=>{trackAction=e.target.checked;closeMarkSheet();if(blocks.length)render()};
+function topOfScene(){
+  if(!words.length)return;
+  const si=currentScene(),sc=scenes[si];
+  const start=lockIdx>=0?lockRange()[0]:(sc?sc.start:0);
+  jumpTo(start);
+  const head=sc&&sc.el;
+  if(head)head.scrollIntoView({behavior:reduce?'auto':'smooth',block:'start'});else if(words[start])follow(words[start].el,true);
+}
+$('#top').onclick=topOfScene;
 $('#next').onclick=nextLine;$('#prev').onclick=prevLine;
 $('#listen').onclick=()=>listening?stopListen():startListen();
 scriptEl.onclick=e=>{
@@ -1137,6 +1149,7 @@ addEventListener('keydown',e=>{
   if(e.target.closest('textarea,input'))return;
   if([' ','ArrowDown','PageDown','ArrowRight'].includes(e.key)){e.preventDefault();nextLine()}
   else if(['ArrowUp','PageUp','ArrowLeft'].includes(e.key)){e.preventDefault();prevLine()}
+  else if(e.key==='t'||e.key==='T'||e.key==='Home'){e.preventDefault();topOfScene()}
   else if(e.key==='l'||e.key==='L'){listening?stopListen():startListen()}
   else if(e.key==='m'||e.key==='M'){setMarkMode(!markMode)}
 });
