@@ -924,7 +924,10 @@ function resync(tail){
    Recognition arrives 0.5-1.5 s after the words are spoken. While the mic hears a voice, move ahead at the
    reader's measured pace, never past the end of the current line; when the voice stops on the last words of
    a line, finish the line. Recognition then confirms or corrects. */
-let predictOn=true;try{predictOn=localStorage.getItem('sp-predict')!=='0'}catch(_){}
+// On iPhone, opening the mic a second time for the level meter starves speech recognition (it hears audio but no words),
+// so prediction is never used there.
+const IOS_DEV=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+let predictOn=!IOS_DEV;try{if(!IOS_DEV)predictOn=localStorage.getItem('sp-predict')!=='0'}catch(_){}
 let vad=null,rate=2.6,pred=0,voiced=false,lastVoice=0,voiceStart=0,voicedSec=0,confAt=0;
 let blockEnd=[];
 function buildBlockEnds(){blockEnd=new Array(words.length);let e=words.length-1;
@@ -973,6 +976,7 @@ function predictTick(dt,now){
 }
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 $('#predictOn').checked=predictOn;
+if(IOS_DEV){$('#predictOn').disabled=true;$('#predictOn').parentElement.style.opacity='.5';$('#predictOn').parentElement.title='Not available on iPhone: it stops speech recognition from hearing words.'}
 $('#predictOn').onchange=e=>{predictOn=e.target.checked;try{localStorage.setItem('sp-predict',predictOn?'1':'0')}catch(_){}if(listening){predictOn?startVad():stopVad()}};
 const LANG=navigator.language||'en-US';
 let onDevice=false;
@@ -1049,7 +1053,7 @@ function recStart(){
 function setListenUI(){$('#listen').setAttribute('aria-pressed',String(listening));$('#listenLabel').textContent=listening?'Listening':'Listen';document.body.classList.toggle('listening',listening)}
 const iosHomeScreen=()=>isIOS&&(navigator.standalone===true||matchMedia('(display-mode: standalone)').matches);
 const HOME_MSG="iPhone doesn't allow speech recognition inside apps added to the Home Screen, so Listen can't work here. Open hzcamera.github.io/Script-Reader in Safari instead. Back, Next, tapping a word and the pedal still work here.";
-let lastText='',recActive=false,everStarted=false,restartN=0,restartTimer=0,lastAct=0,watchdog=0;
+let wordsAt=0,hintTimer=0,lastText='',recActive=false,everStarted=false,restartN=0,restartTimer=0,lastAct=0,watchdog=0;
 function makeRec(){
   try{if(rec){rec.onend=rec.onerror=rec.onresult=rec.onstart=rec.onaudiostart=null;rec.abort()}}catch(_){}
   rec=new SR();rec.continuous=true;rec.interimResults=true;rec.maxAlternatives=1;rec.lang=LANG;
@@ -1057,8 +1061,10 @@ function makeRec(){
   const mode=onDevice?'on-device':'cloud';
   const hl=$('#heardLine');
   rec.onstart=()=>{recActive=true;everStarted=true;restartN=0;lastAct=Date.now();if(!lastText){hl.hidden=false;hl.innerHTML='';hl.append(el('b',null,'Mic on ('+mode+'): '),'waiting for speech…')}};
-  rec.onaudiostart=()=>{if(isIOS&&listening&&!vad)setTimeout(()=>{if(listening&&!vad)startVad()},400);if(!lastText){hl.textContent='';hl.append(el('b',null,'Mic on: '),'hearing audio, waiting for words…')}};
-  rec.onresult=e=>{lastAct=Date.now();let interim='';
+  rec.onaudiostart=()=>{clearTimeout(hintTimer);hintTimer=setTimeout(()=>{
+      if(listening&&Date.now()-wordsAt>8000){hl.hidden=false;hl.textContent='';hl.append(el('b',null,'No words yet: '),IOS_DEV?'check Dictation is on (Settings › General › Keyboard), and if the sound comes from a Comtek, lower its volume.':'check the right mic is picked in Settings and its level bar moves.')}},8000);
+    if(!lastText){hl.textContent='';hl.append(el('b',null,'Mic on: '),'hearing audio, waiting for words…')}};
+  rec.onresult=e=>{lastAct=Date.now();wordsAt=Date.now();let interim='';
     for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];if(r.isFinal){heard.push(...norms(r[0].transcript));lastText+=' '+r[0].transcript}else interim+=' '+r[0].transcript}
     lastText=lastText.slice(-200);
     hl.textContent='';hl.append(el('b',null,'Heard: '),(lastText+interim).trim().slice(-120));
@@ -1107,7 +1113,7 @@ async function startListen(){
   if(navigator.wakeLock)navigator.wakeLock.request('screen').then(l=>lock=l).catch(()=>{});
   if(nextEl)follow(nextEl,true);
 }
-function stopListen(){listening=false;clearTimeout(restartTimer);clearInterval(watchdog);recActive=false;stopVad();$('#heardLine').hidden=true;try{rec&&rec.stop()}catch(_){}if(micTrack){micTrack.stop();micTrack=null}setListenUI();if(lock){lock.release().catch(()=>{});lock=null}}
+function stopListen(){listening=false;clearTimeout(hintTimer);clearTimeout(restartTimer);clearInterval(watchdog);recActive=false;stopVad();$('#heardLine').hidden=true;try{rec&&rec.stop()}catch(_){}if(micTrack){micTrack.stop();micTrack=null}setListenUI();if(lock){lock.release().catch(()=>{});lock=null}}
 
 /* ---------- loading ---------- */
 /* ---------- saved sides ---------- */
