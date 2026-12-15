@@ -6,11 +6,9 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <style>:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0}img{max-width:100%}[hidden]{display:none!important}</style>
 <title>Sides Prompter</title>
-<link rel="manifest" href="manifest.webmanifest">
+<script>if(!/iP(hone|ad|od)/.test(navigator.userAgent)&&!(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)){const l=document.createElement('link');l.rel='manifest';l.href='manifest.webmanifest';document.head.appendChild(l)}</script>
 <meta name="theme-color" content="#1d1c20">
 <meta name="apple-mobile-web-app-title" content="Sides">
-<meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" href="icons/icon-192.png">
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -1004,7 +1002,10 @@ function recStart(){
   rec.start();
 }
 function setListenUI(){$('#listen').setAttribute('aria-pressed',String(listening));$('#listenLabel').textContent=listening?'Listening':'Listen';document.body.classList.toggle('listening',listening)}
+const iosHomeScreen=()=>isIOS&&(navigator.standalone===true||matchMedia('(display-mode: standalone)').matches);
+const HOME_MSG="iPhone doesn't allow speech recognition inside apps added to the Home Screen, so Listen can't work here. Open hzcamera.github.io/Script-Reader in Safari instead. Back, Next, tapping a word and the pedal still work here.";
 async function startListen(){
+  if(iosHomeScreen()){banner(HOME_MSG);return}
   if(!SR){banner("This browser doesn't offer speech recognition. Use Chrome or Safari, or move through the scene with Back and Next.");return}
   rec=new SR();rec.continuous=true;rec.interimResults=true;rec.maxAlternatives=1;rec.lang=LANG;
   if(onDevice){try{rec.processLocally=true}catch(_){}}
@@ -1012,7 +1013,7 @@ async function startListen(){
   let lastText='';
   const hl=$('#heardLine');
   rec.onstart=()=>{hl.hidden=false;hl.innerHTML='';hl.append(el('b',null,'Mic on ('+mode+'): '),'waiting for speech…')};
-  rec.onaudiostart=()=>{if(!lastText){hl.textContent='';hl.append(el('b',null,'Mic on: '),'hearing audio, waiting for words…')}};
+  rec.onaudiostart=()=>{if(isIOS&&listening&&!vad)setTimeout(()=>{if(listening&&!vad)startVad()},400);if(!lastText){hl.textContent='';hl.append(el('b',null,'Mic on: '),'hearing audio, waiting for words…')}};
   rec.onresult=e=>{let interim='';
     for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];if(r.isFinal){heard.push(...norms(r[0].transcript));lastText+=' '+r[0].transcript}else interim+=' '+r[0].transcript}
     lastText=lastText.slice(-200);
@@ -1021,6 +1022,7 @@ async function startListen(){
     track(heard.concat(norms(interim)).slice(-8))};
   rec.onerror=e=>{
     if(e.error&&e.error!=='no-speech'&&e.error!=='aborted'){hl.hidden=false;hl.textContent='';hl.append(el('b',null,'Mic error: '),e.error)}
+    if(vad&&isIOS&&e.error&&!['no-speech','aborted'].includes(e.error)){predictOn=false;try{localStorage.setItem('sp-predict','0')}catch(_){}$('#predictOn').checked=false;stopListen();banner('Predict ahead was turned off because this iPhone couldn’t share the mic with speech recognition. Press Listen again.',7000);return}
     if(vad&&e.error==='audio-capture'){predictOn=false;try{localStorage.setItem('sp-predict','0')}catch(_){}$('#predictOn').checked=false;stopListen();banner('Prediction was turned off because this device can’t share the mic. Press Listen again.',7000);return}
     if(micTrack&&!e.retried&&['audio-capture','not-allowed','service-not-allowed','bad-grammar','language-not-supported'].includes(e.error)){
       const name=($('#micSel').selectedOptions[0]||{}).textContent||'the chosen mic';
@@ -1035,7 +1037,7 @@ async function startListen(){
   if(micId&&!isIOS)micTrack=await getMicTrack();
   if(micId&&!isIOS&&!micTrack)banner("Couldn't open the chosen microphone, so the system default is being used. Pick another in Settings.",6000);
   try{recStart()}catch(_){banner(MIC_MSG);return}
-  listening=true;heard=[];setListenUI();bannerEl.hidden=true;conf=ptr;predReset();startVad();
+  listening=true;heard=[];setListenUI();bannerEl.hidden=true;conf=ptr;predReset();if(!isIOS)startVad();
   if(navigator.wakeLock)navigator.wakeLock.request('screen').then(l=>lock=l).catch(()=>{});
   if(nextEl)follow(nextEl,true);
 }
@@ -1152,9 +1154,10 @@ document.addEventListener('visibilitychange',()=>{if(listening&&document.visibil
 (function offline(){
   const note=$('#offlineNote');
   const say=t=>{if(note)note.textContent=t};
+  if(iosHomeScreen()){const n=$('#offlineNote');if(n)n.textContent=HOME_MSG}
   if(!('serviceWorker' in navigator)||location.protocol==='file:'){say('Offline use needs the app opened from its web address.');return}
   navigator.serviceWorker.register('sw.js').then(reg=>{
-    const ready=()=>say('Ready offline. This app, your saved sides, marks and settings all work with no signal. Following the read by mic still needs a connection, unless Chrome’s on-device speech is turned on above.');
+    const ready=()=>iosHomeScreen()?0:say('Ready offline. This app, your saved sides, marks and settings all work with no signal. Following the read by mic still needs a connection, unless Chrome’s on-device speech is turned on above.');
     if(navigator.serviceWorker.controller)ready();
     navigator.serviceWorker.ready.then(ready);
   }).catch(()=>say("Couldn't set up offline use in this browser."));
