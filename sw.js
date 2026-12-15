@@ -1,7 +1,7 @@
 // Sides Prompter offline support.
 // The app shell is stored on the device so the page opens with no signal.
 // The page itself is fetched fresh when online (so updates arrive), and falls back to the stored copy offline.
-const VERSION = 'sp-2026-12-15c';
+const VERSION = 'sp-2026-12-15e';
 const SHELL = [
   './',
   'index.html',

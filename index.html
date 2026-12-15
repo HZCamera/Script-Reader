@@ -387,8 +387,31 @@ let allTotal=0,all=[],markers=new Map(),markMode=false,docName='Sample: The Truc
 const WARN=6;
 
 function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
-function norm(w){const n=w.toLowerCase().replace(/[’']/g,'').replace(/[^a-z0-9]/g,'');return NUM[n]||n}
-function norms(s){return s.split(/\s+/).map(norm).filter(Boolean)}
+// Words are compared in a normalised form, so the recogniser's spelling and the script's typing can differ:
+// numbers become words ("22" = "twenty-two"), hyphens and slashes split ("self-conscious" = "self conscious"),
+// and a few common variants are merged ("okay" = "OK").
+const ONES=['zero','one','two','three','four','five','six','seven','eight','nine','ten','eleven','twelve','thirteen','fourteen','fifteen','sixteen','seventeen','eighteen','nineteen'];
+const TENS=['','','twenty','thirty','forty','fifty','sixty','seventy','eighty','ninety'];
+function numWords(n){
+  if(n<20)return [ONES[n]];
+  if(n<100)return [TENS[Math.floor(n/10)]].concat(n%10?[ONES[n%10]]:[]);
+  if(n<1000)return [ONES[Math.floor(n/100)],'hundred'].concat(n%100?numWords(n%100):[]);
+  if(n>=1100&&n<=2099&&n%100!==0&&Math.floor(n/100)!==20)return numWords(Math.floor(n/100)).concat(n%100<10?['oh',ONES[n%100]]:numWords(n%100));
+  if(n<1000000)return numWords(Math.floor(n/1000)).concat(['thousand'],n%1000?numWords(n%1000):[]);
+  return [String(n)];
+}
+const SYN={okay:'ok',alright:'allright',mister:'mr',doctor:'dr',til:'till',until:'till',cuz:'cause',because:'cause',ya:'you',yeah:'yeah',yep:'yeah',yup:'yeah',gotta:'gotta',theyre:'theyre'};
+function toks(t){
+  const out=[];
+  for(const part of t.toLowerCase().replace(/[’'`]/g,'').replace(/&/g,' and ').split(/[\s\-–—\/]+/)){
+    const c=part.replace(/[^a-z0-9]/g,'');if(!c)continue;
+    if(/^\d{1,6}$/.test(c))out.push(...numWords(+c));
+    else{const m=c.match(/^(\d+)(st|nd|rd|th)$/);out.push(m?c:(SYN[c]||c))}
+  }
+  return out;
+}
+function norm(w){return toks(w).join('')}
+function norms(s){return toks(s)}
 let bannerTimer;
 function banner(msg,ms){bannerEl.textContent=msg;bannerEl.hidden=false;clearTimeout(bannerTimer);if(ms)bannerTimer=setTimeout(()=>bannerEl.hidden=true,ms)}
 
@@ -553,9 +576,9 @@ function addWords(p,text,owner,tracked,base){
   let k=0;
   text.split(/(\s+)/).forEach(tok=>{
     if(!tok)return;if(/^\s+$/.test(tok)){p.append(tok);return}
-    const s=el('span','w',tok);const n=norm(tok);
-    s.dataset.g=all.length;const rec={n,el:s,sp:owner,at:0,og:base+k++};all.push(rec);
-    if(n&&tracked){s.dataset.i=words.length;words.push(rec)}
+    const s=el('span','w',tok);const sub=toks(tok);
+    s.dataset.g=all.length;const rec={n:sub.join(''),el:s,sp:owner,at:0,og:base+k++};all.push(rec);
+    if(sub.length&&tracked){s.dataset.i=words.length;sub.forEach(x=>words.push({n:x,el:s,sp:owner,g:all.length-1}))}
     p.append(s)});
 }
 function render(){
@@ -836,7 +859,26 @@ $('#mkClear').onclick=e=>{
   e.target.dataset.armed='';[...markers.keys()].forEach(removeMark);saveMarks();updateCue();closeMarkSheet()};
 
 /* ---------- speech following ---------- */
-function sim(a,b){return a===b||(a.length>=4&&b.length>=4&&(a.startsWith(b)||b.startsWith(a)))}
+// Two words match if they are the same, one starts the other, they differ by a letter or two,
+// or they sound alike (same consonant skeleton): "Candice" for "Candace", "Fiora" for "Fiore".
+function skel(w){return w[0]+w.slice(1).replace(/ph/g,'f').replace(/[cq]/g,'k').replace(/z/g,'s').replace(/[aeiouyhw]/g,'').replace(/(.)\1+/g,'$1')}
+function within(a,b,max){
+  if(Math.abs(a.length-b.length)>max)return false;
+  let prev=Array.from({length:b.length+1},(_,j)=>j);
+  for(let i=1;i<=a.length;i++){const cur=[i];let lo=i;
+    for(let j=1;j<=b.length;j++){cur[j]=Math.min(prev[j]+1,cur[j-1]+1,prev[j-1]+(a[i-1]===b[j-1]?0:1));if(cur[j]<lo)lo=cur[j]}
+    if(lo>max)return false;prev=cur}
+  return prev[b.length]<=max;
+}
+const simMemo=new Map();
+function sim(a,b){
+  if(a===b)return true;
+  const la=a.length,lb=b.length;if(la<4||lb<4)return false;
+  if(a.startsWith(b)||b.startsWith(a))return true;
+  const k=a<b?a+'|'+b:b+'|'+a;let r=simMemo.get(k);if(r!==undefined)return r;
+  r=a[0]===b[0]&&((Math.min(la,lb)>=6&&within(a,b,Math.min(la,lb)>=9?2:1))||(()=>{const x=skel(a);return x.length>=3&&x===skel(b)})());
+  if(simMemo.size>20000)simMemo.clear();simMemo.set(k,r);return r;
+}
 function lcs(x,y){const d=Array.from({length:x.length+1},()=>new Array(y.length+1).fill(0));
   for(let i=1;i<=x.length;i++)for(let j=1;j<=y.length;j++)d[i][j]=sim(x[i-1],y[j-1])?d[i-1][j-1]+1:Math.max(d[i-1][j],d[i][j-1]);
   return d[x.length][y.length]}
@@ -1007,24 +1049,27 @@ function recStart(){
 function setListenUI(){$('#listen').setAttribute('aria-pressed',String(listening));$('#listenLabel').textContent=listening?'Listening':'Listen';document.body.classList.toggle('listening',listening)}
 const iosHomeScreen=()=>isIOS&&(navigator.standalone===true||matchMedia('(display-mode: standalone)').matches);
 const HOME_MSG="iPhone doesn't allow speech recognition inside apps added to the Home Screen, so Listen can't work here. Open hzcamera.github.io/Script-Reader in Safari instead. Back, Next, tapping a word and the pedal still work here.";
-async function startListen(){
-  if(iosHomeScreen()){banner(HOME_MSG);return}
-  if(!SR){banner("This browser doesn't offer speech recognition. Use Chrome or Safari, or move through the scene with Back and Next.");return}
+let lastText='',recActive=false,everStarted=false,restartN=0,restartTimer=0,lastAct=0,watchdog=0;
+function makeRec(){
+  try{if(rec){rec.onend=rec.onerror=rec.onresult=rec.onstart=rec.onaudiostart=null;rec.abort()}}catch(_){}
   rec=new SR();rec.continuous=true;rec.interimResults=true;rec.maxAlternatives=1;rec.lang=LANG;
   if(onDevice){try{rec.processLocally=true}catch(_){}}
   const mode=onDevice?'on-device':'cloud';
-  let lastText='';
   const hl=$('#heardLine');
-  rec.onstart=()=>{hl.hidden=false;hl.innerHTML='';hl.append(el('b',null,'Mic on ('+mode+'): '),'waiting for speech…')};
+  rec.onstart=()=>{recActive=true;everStarted=true;restartN=0;lastAct=Date.now();if(!lastText){hl.hidden=false;hl.innerHTML='';hl.append(el('b',null,'Mic on ('+mode+'): '),'waiting for speech…')}};
   rec.onaudiostart=()=>{if(isIOS&&listening&&!vad)setTimeout(()=>{if(listening&&!vad)startVad()},400);if(!lastText){hl.textContent='';hl.append(el('b',null,'Mic on: '),'hearing audio, waiting for words…')}};
-  rec.onresult=e=>{let interim='';
+  rec.onresult=e=>{lastAct=Date.now();let interim='';
     for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];if(r.isFinal){heard.push(...norms(r[0].transcript));lastText+=' '+r[0].transcript}else interim+=' '+r[0].transcript}
     lastText=lastText.slice(-200);
     hl.textContent='';hl.append(el('b',null,'Heard: '),(lastText+interim).trim().slice(-120));
     if(heard.length>40)heard=heard.slice(-40);
     track(heard.concat(norms(interim)).slice(-8))};
   rec.onerror=e=>{
-    if(e.error&&e.error!=='no-speech'&&e.error!=='aborted'){hl.hidden=false;hl.textContent='';hl.append(el('b',null,'Mic error: '),e.error)}
+    lastAct=Date.now();
+    if(['no-speech','aborted'].includes(e.error))return;           // silence: the session ends and restarts by itself
+    if(everStarted&&e.error==='network'){hl.hidden=false;hl.textContent='';hl.append(el('b',null,'Mic: '),'connection dropped, reconnecting…');return}
+    if(everStarted&&['not-allowed','service-not-allowed'].includes(e.error)&&!micTrack&&!vad){stopListen();banner('Listening paused after a long silence. Tap Listen to carry on.',8000);return}
+    if(e.error){hl.hidden=false;hl.textContent='';hl.append(el('b',null,'Mic error: '),e.error)}
     if(vad&&isIOS&&e.error&&!['no-speech','aborted'].includes(e.error)){predictOn=false;try{localStorage.setItem('sp-predict','0')}catch(_){}$('#predictOn').checked=false;stopListen();banner('Predict ahead was turned off because this iPhone couldn’t share the mic with speech recognition. Press Listen again.',7000);return}
     if(vad&&e.error==='audio-capture'){predictOn=false;try{localStorage.setItem('sp-predict','0')}catch(_){}$('#predictOn').checked=false;stopListen();banner('Prediction was turned off because this device can’t share the mic. Press Listen again.',7000);return}
     if(micTrack&&!e.retried&&['audio-capture','not-allowed','service-not-allowed','bad-grammar','language-not-supported'].includes(e.error)){
@@ -1034,17 +1079,35 @@ async function startListen(){
     if(onDevice&&(e.error==='language-not-supported'||e.error==='service-not-allowed')){onDevice=false;try{localStorage.removeItem('sp-local')}catch(_){}$('#localSR').checked=false;stopListen();startListen();return}
     if(['not-allowed','service-not-allowed','audio-capture'].includes(e.error)){stopListen();banner(MIC_MSG)}
     else if(e.error==='network'){stopListen();banner('Speech recognition needs an internet connection. Check the connection and press Listen again.')}};
-  rec.onend=()=>{if(listening){try{recStart()}catch(_){setTimeout(()=>{if(listening)try{recStart()}catch(_){}},150)}}};
+  rec.onend=()=>{recActive=false;lastAct=Date.now();if(listening)keepAlive()};
+}
+// The recogniser ends its session after a few seconds of silence (and sometimes for no reason).
+// While Listen is on, start a fresh one straight away, backing off if the browser refuses.
+function keepAlive(){
+  if(!listening)return;
+  clearTimeout(restartTimer);
+  const delay=[0,150,400,800,1500,3000][Math.min(restartN,5)];restartN++;
+  if(restartN>3){const hl=$('#heardLine');hl.hidden=false;hl.textContent='';hl.append(el('b',null,'Mic: '),'restarting…')}
+  restartTimer=setTimeout(()=>{
+    if(!listening||recActive)return;
+    try{makeRec();recStart()}catch(_){keepAlive()}
+  },delay);
+}
+async function startListen(){
+  if(iosHomeScreen()){banner(HOME_MSG);return}
+  if(!SR){banner("This browser doesn't offer speech recognition. Use Chrome or Safari, or move through the scene with Back and Next.");return}
+  everStarted=false;restartN=0;lastText='';makeRec();
   stopMeter();
   if(micTrack){micTrack.stop();micTrack=null}
   if(micId&&!isIOS)micTrack=await getMicTrack();
   if(micId&&!isIOS&&!micTrack)banner("Couldn't open the chosen microphone, so the system default is being used. Pick another in Settings.",6000);
   try{recStart()}catch(_){banner(MIC_MSG);return}
   listening=true;heard=[];setListenUI();bannerEl.hidden=true;conf=ptr;predReset();if(!isIOS)startVad();
+  clearInterval(watchdog);watchdog=setInterval(()=>{if(!listening){clearInterval(watchdog);return}if(!recActive&&Date.now()-lastAct>2500)keepAlive()},1000);
   if(navigator.wakeLock)navigator.wakeLock.request('screen').then(l=>lock=l).catch(()=>{});
   if(nextEl)follow(nextEl,true);
 }
-function stopListen(){listening=false;stopVad();$('#heardLine').hidden=true;try{rec&&rec.stop()}catch(_){}if(micTrack){micTrack.stop();micTrack=null}setListenUI();if(lock){lock.release().catch(()=>{});lock=null}}
+function stopListen(){listening=false;clearTimeout(restartTimer);clearInterval(watchdog);recActive=false;stopVad();$('#heardLine').hidden=true;try{rec&&rec.stop()}catch(_){}if(micTrack){micTrack.stop();micTrack=null}setListenUI();if(lock){lock.release().catch(()=>{});lock=null}}
 
 /* ---------- loading ---------- */
 /* ---------- saved sides ---------- */
