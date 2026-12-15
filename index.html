@@ -49,6 +49,11 @@ body.listening .tally{background:var(--live);box-shadow:0 0 0 4px color-mix(in s
 
 .scenebar{display:flex;align-items:center;gap:8px;max-width:52rem;margin:8px auto 0;font-size:13px}
 @media (max-width:26rem){.scl{display:none}}
+.lockb{display:inline-flex;align-items:center;gap:5px;flex:none;min-height:34px;padding:0 10px}
+.lockb[aria-pressed="true"]{background:var(--live);border-color:var(--live);color:var(--live-ink)}
+@media (max-width:26rem){.lt2{display:none}}
+.outlock{opacity:.28}
+.outlock .w{cursor:pointer}
 .scl{color:var(--muted);text-transform:uppercase;letter-spacing:.08em;font-size:11px}
 .scenebar select{flex:1 1 0;min-width:0;font:inherit;color:var(--ink);background:var(--paper);border:1px solid var(--rule);border-radius:8px;padding:6px 8px;min-height:34px}
 .seg{display:inline-flex;border:1px solid var(--rule);border-radius:8px;overflow:hidden;flex:none}
@@ -182,6 +187,7 @@ body.autocues .amk{display:inline-block}
   <div id="scenebar" class="scenebar" hidden>
     <label class="scl" for="sceneSel">Scene</label>
     <select id="sceneSel"></select>
+    <button type="button" class="tbtn lockb" id="lockBtn" aria-pressed="false" title="Only follow this scene"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5Zm-3 8V7a3 3 0 0 1 6 0v3H9Z"/></svg><span class="lt2">Lock</span></button>
     <div class="seg" role="group" aria-label="Scene order">
       <button type="button" class="segb" data-ord="sides"  title="Keep the order of the sides">Sides order</button>
       <button type="button" class="segb" data-ord="number" title="Sort by scene number">Scene #</button>
@@ -576,6 +582,7 @@ function render(){
   renderChips(order,counts);
   allTotal=total;
   renderScenes();
+  relock();
   loadMarks();
   buildAutoCues();
   buildBlockEnds();
@@ -633,8 +640,36 @@ document.querySelectorAll('[data-cut]').forEach(b=>b.onclick=()=>{
   if(cutMode===b.dataset.cut)return;cutMode=b.dataset.cut;try{localStorage.setItem('sp-cut',cutMode)}catch(_){}
   syncCutUI();closeMarkSheet();render()});
 syncCutUI();
-function currentScene(){let c=0;scenes.forEach((sc,i)=>{if(sc.start<=ptr)c=i});return c}
-$('#sceneSel').onchange=e=>{const sc=scenes[+e.target.value];if(!sc)return;jumpTo(sc.start);
+let lockIdx=-1,lockKey=null;
+const scKeyOf=sc=>(sc.num||'')+'|'+sc.text;
+function lockRange(){
+  if(lockIdx<0||!scenes[lockIdx])return [0,words.length];
+  return [scenes[lockIdx].start,lockIdx+1<scenes.length?scenes[lockIdx+1].start:words.length];
+}
+function sceneOfWord(i){let c=0;scenes.forEach((sc,k)=>{if(sc.start<=i)c=k});return c}
+function applyLockView(){
+  const on=lockIdx>=0;$('#lockBtn').setAttribute('aria-pressed',String(on));
+  $('#lockBtn').title=on?'Locked: only following this scene. Tap to unlock.':'Only follow this scene';
+  let sc=-1;
+  for(const ch of scriptEl.children){
+    if(ch.classList.contains('scene'))sc=+ch.dataset.sc;
+    ch.classList.toggle('outlock',on&&sc!==lockIdx);
+  }
+}
+function setLock(i,quiet){
+  if(i<0||!scenes[i]){lockIdx=-1;lockKey=null;applyLockView();if(!quiet)banner('Scene unlocked. The app follows the whole sides again.',3000);return}
+  lockIdx=i;lockKey=scKeyOf(scenes[i]);applyLockView();
+  const sc=scenes[i];
+  if(!quiet)banner(`Locked to ${sc.num?'scene '+sc.num:sc.text}. The app only follows this scene, stops at its end, and goes back to the top for a new take. Tap the lock to release.`,6000);
+}
+function relock(){
+  if(!lockKey){lockIdx=-1;applyLockView();return}
+  const i=scenes.findIndex(sc=>scKeyOf(sc)===lockKey);
+  lockIdx=i;if(i<0)lockKey=null;applyLockView();
+}
+$('#lockBtn').onclick=()=>{if(lockIdx>=0)setLock(-1);else setLock(currentScene())};
+function currentScene(){if(lockIdx>=0)return lockIdx;let c=0;scenes.forEach((sc,i)=>{if(sc.start<=ptr)c=i});return c}
+$('#sceneSel').onchange=e=>{const i=+e.target.value,sc=scenes[i];if(!sc)return;setLock(i);jumpTo(sc.start);
   sc.el.scrollIntoView({behavior:reduce?'auto':'smooth',block:'start'})};
 document.querySelectorAll('[data-ord]').forEach(b=>b.onclick=()=>{
   if(sceneOrder===b.dataset.ord)return;
@@ -643,14 +678,16 @@ document.querySelectorAll('[data-ord]').forEach(b=>b.onclick=()=>{
   banner(sceneOrder==='number'?'Scenes sorted by scene number.':'Scenes back in the order of the sides.',3000)});
 function setPtr(n,scroll){
   n=Math.max(0,Math.min(words.length,n));
+  const [lkLo,lkHi]=lockRange();if(lockIdx>=0)n=Math.max(lkLo,Math.min(lkHi,n));
   if(n>ptr&&!silent){for(const {m} of allCues())if(m.at>=ptr&&m.at<n){hold=m.label;clearTimeout(holdTimer);holdTimer=setTimeout(()=>{hold=null;updateCue()},1800)}}
   else if(n<ptr)hold=null;
   const lo=Math.min(ptr,n),hi=Math.max(ptr,n);
   for(let i=lo;i<hi;i++)words[i].el.classList.toggle('said',i<n);
   ptr=n;
   if(nextEl)nextEl.classList.remove('next');
-  nextEl=words[ptr]?words[ptr].el:null;if(nextEl)nextEl.classList.add('next');
-  const w=words[ptr]||words[ptr-1];const sp=w?w.sp:null;
+  const atLockEnd=lockIdx>=0&&ptr>=lkHi;
+  nextEl=!atLockEnd&&words[ptr]?words[ptr].el:null;if(nextEl)nextEl.classList.add('next');
+  const w=atLockEnd?words[lkHi-1]:(words[ptr]||words[ptr-1]);const sp=w?w.sp:null;
   const newBlock=sp!==nowSp;
   if(newBlock){if(nowSp)nowSp.classList.remove('now');nowSp=sp;if(sp)sp.classList.add('now')}
   const k=starts.filter(s=>s<=ptr).length;
@@ -719,8 +756,9 @@ function buildAutoCues(){
     const own=sp.dataset.char,at=i+1;
     let next=null;for(let j=at;j<words.length;j++){const c=words[j].sp.dataset.char;if(c){next=c;break}}
     if(autoMode==='change'&&(!next||next===own))continue;
-    const label=next&&next!==own?'Rack to '+next:'End of line';
-    const tag=el('span','amk',next&&next!==own?'▸ '+next:'▸ end');tag.title='Line-end cue: '+label;
+    const sceneEnd=scenes.some(sc=>sc.start===at)||at>=words.length;
+    const label=sceneEnd?'End of scene':(next&&next!==own?'Rack to '+next:'End of line');
+    const tag=el('span','amk',sceneEnd?'▸ end of scene':(next&&next!==own?'▸ '+next:'▸ end'));tag.title='Line-end cue: '+label;
     words[i].el.after(tag);
     autoCues.push({at,label,el:tag,fired:at<=ptr,auto:true});
   }
@@ -795,9 +833,9 @@ function lcs(x,y){const d=Array.from({length:x.length+1},()=>new Array(y.length+
 function track(tail){
   if(!tail.length||!words.length)return;
   const a=tail[tail.length-1],b=tail[tail.length-2];
-  const base=Math.min(ptr,conf);
-  let best=-1,bestS=-Infinity;const end=Math.min(words.length-1,ptr+60);
-  for(let p=Math.max(0,base-2);p<=end;p++){
+  const base=Math.min(ptr,conf),[lo,hi]=lockRange();
+  let best=-1,bestS=-Infinity;const end=Math.min(hi-1,ptr+60);
+  for(let p=Math.max(lo,base-2);p<=end;p++){
     const wn=words[p].n;if(!(sim(a,wn)||(b&&sim(b,wn))))continue;
     const seg=[];for(let j=Math.max(0,p-9);j<=p;j++)seg.push(words[j].n);
     const gap=p-base;
@@ -812,11 +850,12 @@ function track(tail){
 // Re-sync anywhere in the sides: a new take back at the top of a scene, or a scene read out of order.
 let lastResync=0;
 function resync(tail){
-  const t=tail.slice(-6);if(t.length<4)return;
-  const now=Date.now();if(now-lastResync<1200)return;
-  const a=t[t.length-1],need=Math.max(4,t.length-1);
+  const locked=lockIdx>=0,[lo,hi]=lockRange();
+  const t=tail.slice(-6);if(t.length<(locked?3:4))return;
+  const now=Date.now();if(now-lastResync<(locked?700:1200))return;
+  const a=t[t.length-1],need=locked?Math.max(3,t.length-2):Math.max(4,t.length-1);
   let best=-1,bestS=0,second=-1;
-  for(let p=0;p<words.length;p++){
+  for(let p=lo;p<hi;p++){
     if(p>=Math.min(ptr,conf)-2&&p<=ptr+60)continue;
     if(!sim(a,words[p].n))continue;
     const seg=[];for(let j=Math.max(0,p-7);j<=p;j++)seg.push(words[j].n);
@@ -868,6 +907,7 @@ async function startVad(){
 function stopVad(){if(!vad)return;clearInterval(vad.timer);vad.stream.getTracks().forEach(t=>t.stop());vad.ctx.close().catch(()=>{});vad=null;voiced=false}
 function predictTick(dt,now){
   if(!listening||!words.length||ptr>=words.length)return;
+  if(lockIdx>=0&&ptr>=lockRange()[1])return;
   const cur=Math.min(ptr,words.length-1),end=blockEnd[cur];
   if(end===undefined)return;
   if(voiced&&now-voiceStart>120){
@@ -1073,6 +1113,7 @@ scriptEl.onclick=e=>{
   const mk=e.target.closest('.mk');if(mk){openMarkSheet(+mk.dataset.mk);return}
   const w=e.target.closest('.w');if(!w||w.dataset.g===undefined)return;
   if(markMode){openMarkSheet(+w.dataset.g);return}
+  if(lockIdx>=0){const tgt=w.dataset.i!==undefined?+w.dataset.i:all[+w.dataset.g].at;const si=sceneOfWord(tgt);if(si!==lockIdx)setLock(si,true)}
   jumpTo(w.dataset.i!==undefined?+w.dataset.i:all[+w.dataset.g].at);follow(all[+w.dataset.g].el)};
 
 let fs=18;try{fs=+localStorage.getItem('sp-fs')||18}catch(_){}
