@@ -191,6 +191,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "Sides Prompter";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Sides Prompter listens to the actors so the script can follow along and cue focus pulls.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Sides Prompter turns the actors' words into text on this iPhone to follow the script.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -223,6 +224,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "Sides Prompter";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Sides Prompter listens to the actors so the script can follow along and cue focus pulls.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Sides Prompter turns the actors' words into text on this iPhone to follow the script.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
