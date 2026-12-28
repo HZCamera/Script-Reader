@@ -1,0 +1,1295 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<style>:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0}img{max-width:100%}[hidden]{display:none!important}</style>
+<title>Sides Prompter</title>
+<script>if(!/iP(hone|ad|od)/.test(navigator.userAgent)&&!(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)){const l=document.createElement('link');l.rel='manifest';l.href='manifest.webmanifest';document.head.appendChild(l)}</script>
+<meta name="theme-color" content="#1d1c20">
+<meta name="apple-mobile-web-app-title" content="Sides">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;700&family=Courier+Prime:ital,wght@0,400;0,700;1,400&display=swap">
+<style>
+/* Layout: sticky slate header with character chips, a single script column set like real sides, a fixed transport bar at the bottom. */
+:root{
+  --paper:#fbfaf6; --ink:#1d1c20; --muted:#6c6972; --rule:#e2ded4; --chrome:#ffffff;
+  --said:#9d9aa3; --live:#d63a2a; --live-ink:#ffffff; --btn:#f1eee6; --hla:.42;
+  --mark:#0b7f99; --mark-ink:#ffffff; --flash:#bdf3ff;
+  --f-ui:"Archivo",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-script:"Courier Prime","Courier New",Courier,monospace;
+  --fs:18px;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --paper:#16151a; --ink:#ebe8e1; --muted:#9a96a1; --rule:#2c2a32; --chrome:#1e1d23;
+  --said:#6b6873; --live:#ff5a47; --live-ink:#1a0d0b; --btn:#29272f; --hla:.26; --mark:#3cc8e0; --mark-ink:#05242c; --flash:#e6fbff; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --paper:#16151a; --ink:#ebe8e1; --muted:#9a96a1; --rule:#2c2a32; --chrome:#1e1d23;
+  --said:#6b6873; --live:#ff5a47; --live-ink:#1a0d0b; --btn:#29272f; --hla:.26; --mark:#3cc8e0; --mark-ink:#05242c; --flash:#e6fbff; color-scheme:dark}
+
+body{background:var(--paper);color:var(--ink);font:15px/1.45 var(--f-ui)}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--chrome)}
+button{font:inherit;color:inherit}
+button:focus-visible,input:focus-visible,textarea:focus-visible,label.filebtn:focus-within{outline:2px solid var(--live);outline-offset:2px}
+
+.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--chrome);border-bottom:1px solid var(--rule);
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:10px 8px}
+.bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;max-width:52rem;margin:0 auto}
+.brand{display:flex;align-items:center;gap:10px;min-width:0}
+.brand .name{font-weight:700;letter-spacing:.02em}
+.brand .doc{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:46vw}
+.tally{width:10px;height:10px;border-radius:50%;background:var(--rule);flex:none;transition:background .2s}
+body.listening .tally{background:var(--live);box-shadow:0 0 0 4px color-mix(in srgb,var(--live) 25%,transparent)}
+.cog{display:inline-flex;align-items:center;justify-content:center;width:38px;padding:0}
+.cog[aria-expanded="true"]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.tools{display:flex;align-items:center;gap:6px;margin-left:auto}
+@media (max-width:26rem){.prog{display:none}.brand .doc{max-width:38vw}}
+.prog{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;margin-right:4px;white-space:nowrap}
+.tbtn{border:1px solid var(--rule);background:var(--btn);border-radius:8px;padding:6px 10px;cursor:pointer;min-height:34px}
+.primary{background:var(--ink);color:var(--paper);border-color:var(--ink);font-weight:500}
+
+.scenebar{display:flex;align-items:center;gap:8px;max-width:52rem;margin:8px auto 0;font-size:13px}
+@media (max-width:26rem){.scl{display:none}}
+.lockb{display:inline-flex;align-items:center;gap:5px;flex:none;min-height:34px;padding:0 10px}
+.lockb[aria-pressed="true"]{background:var(--live);border-color:var(--live);color:var(--live-ink)}
+@media (max-width:26rem){.lt2{display:none}}
+.outlock{opacity:.28}
+.outlock .w{cursor:pointer}
+.scl{color:var(--muted);text-transform:uppercase;letter-spacing:.08em;font-size:11px}
+.scenebar select{flex:1 1 0;min-width:0;font:inherit;color:var(--ink);background:var(--paper);border:1px solid var(--rule);border-radius:8px;padding:6px 8px;min-height:34px}
+.seg{display:inline-flex;border:1px solid var(--rule);border-radius:8px;overflow:hidden;flex:none}
+.segb{border:0;background:var(--btn);padding:6px 10px;cursor:pointer;min-height:34px;font-size:12px}
+.segb+.segb{border-left:1px solid var(--rule)}
+.segb[aria-pressed="true"]{background:var(--ink);color:var(--paper)}
+.scene{display:flex;gap:.8em;align-items:baseline;scroll-margin-top:12rem}
+.scnum{flex:none;min-width:2.2em;font-variant-numeric:tabular-nums}
+.chips{display:flex;gap:6px;overflow-x:auto;max-width:52rem;margin:8px auto 0;padding-bottom:2px;scrollbar-width:none}
+.chip{display:inline-flex;align-items:center;gap:2px;border:1px solid var(--rule);border-radius:999px;padding:2px 4px 2px 3px;white-space:nowrap;font-size:12px;letter-spacing:.06em;text-transform:uppercase;flex:none}
+.chip button{background:transparent;border:0;cursor:pointer;font:inherit;letter-spacing:inherit;text-transform:inherit;color:inherit;border-radius:999px}
+.chip .swb{padding:4px;display:inline-flex}
+.chip .nmb{display:inline-flex;gap:6px;padding:4px 8px 4px 4px}
+.chip .sw{width:16px;height:16px;border-radius:4px;background:hsl(var(--h) 95% 56% / calc(var(--hla) + .25));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 15%,transparent)}
+.chip.picking{border-color:var(--ink)}
+.palette{max-width:52rem;margin:8px auto 0;display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:13px}
+.palette .lbl{color:var(--muted);margin-right:4px}
+.palette .pick{width:30px;height:30px;border-radius:6px;border:2px solid transparent;cursor:pointer;background:hsl(var(--h) 95% 56% / calc(var(--hla) + .25))}
+.palette .pick[aria-pressed="true"]{border-color:var(--ink)}
+.palette input[type=range]{width:9rem;accent-color:var(--ink)}
+.chip .ct{color:var(--muted);font-variant-numeric:tabular-nums}
+.chip.hiddenc .nmb{opacity:.5;text-decoration:line-through}
+
+.setup{background:var(--chrome);border-bottom:1px solid var(--rule);padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:16px 20px}
+.setup-in{max-width:40rem;margin:0 auto;display:grid;gap:10px}
+.setup h2{margin:0;font-size:18px}
+.hint{margin:0;color:var(--muted);max-width:62ch}
+.filebtn{display:inline-flex;align-items:center;justify-content:center;border:1px dashed var(--muted);border-radius:10px;padding:14px;cursor:pointer;font-weight:500}
+.filebtn input{position:absolute;opacity:0;width:1px;height:1px}
+.setup textarea{width:100%;box-sizing:border-box;font:14px/1.4 var(--f-script);background:var(--paper);color:var(--ink);border:1px solid var(--rule);border-radius:8px;padding:10px;resize:vertical}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.check{display:flex;gap:8px;align-items:flex-start;color:var(--muted);font-size:14px}
+.status{margin:0;font-size:14px;color:var(--live);min-height:1em}
+.cutrow{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.lib{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.lib li{display:flex;align-items:center;gap:8px;border:1px solid var(--rule);border-radius:8px;padding:6px 6px 6px 10px;background:var(--paper)}
+.lib li.cur{border-color:var(--ink)}
+.lib .ln{flex:1;min-width:0;display:grid}
+.lib .lt{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lib .lm{font-size:12px;color:var(--muted)}
+#loadHead{padding-top:4px}
+#libWrap:not([hidden])+#loadHead{padding-top:12px;border-top:1px solid var(--rule)}
+.sec{padding-top:12px;border-top:1px solid var(--rule)}
+.microw{display:flex;gap:8px;flex-wrap:wrap}
+.microw select{flex:1 1 14rem;min-width:0;font:inherit;color:var(--ink);background:var(--paper);border:1px solid var(--rule);border-radius:8px;padding:8px;min-height:38px}
+.meter{height:6px;border-radius:3px;background:var(--rule);overflow:hidden}
+.meter span{display:block;height:100%;width:0;background:var(--live);transition:width .08s linear}
+
+.banner{max-width:40rem;margin:12px auto 0;border:1px solid var(--live);color:var(--ink);border-radius:10px;padding:10px 12px;background:color-mix(in srgb,var(--live) 10%,var(--paper));margin-inline:max(16px,env(safe-area-inset-left,0px))}
+@media (min-width:44rem){.banner{margin-inline:auto}}
+
+.page{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:24px 70vh}
+.script{max-width:40rem;margin:0 auto;font:var(--fs)/1.5 var(--f-script)}
+.scene{font:700 1em/1.4 var(--f-script);text-transform:uppercase;margin:1.6em 0 1em;letter-spacing:.02em;text-wrap:balance}
+.scene:first-child{margin-top:0}
+.action{margin:0 0 1em}
+.trans{text-align:right;margin:0 0 1em;text-transform:uppercase}
+.speech{position:relative;margin:0 4% 1em 10%;padding:.3em .55em .35em;border-radius:3px;background:hsl(var(--h) 95% 56% / var(--hla))}
+.speech.off{background:transparent}
+.cue{padding-left:28%;text-transform:uppercase}
+.cue .ext{color:var(--muted)}
+.paren{padding-left:14%;padding-right:10%;color:var(--muted);font-style:italic}
+.dia{margin:0}
+.speech.now::before,.action.now::before{content:"";position:absolute;left:-1.1em;top:.6em;width:.5em;height:.5em;border-radius:50%;background:var(--live)}
+.action{position:relative}
+.cut{opacity:.4}
+.speech.cut{background:transparent;outline:1px dashed var(--rule)}
+.scene.cut{text-decoration:line-through}
+.cut .w{cursor:default}
+.w{cursor:pointer;border-radius:2px}
+.w.said{color:var(--said)}
+.w.next{text-decoration:underline 2px var(--live);text-underline-offset:.2em}
+@media (max-width:30rem){.speech{margin-left:4%;margin-right:0}.cue{padding-left:18%}.paren{padding-left:8%}}
+
+.transport{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--chrome);border-top:1px solid var(--rule);
+  display:flex;flex-direction:column;gap:8px;
+  padding-top:10px;padding-bottom:calc(10px + env(safe-area-inset-bottom,0px));
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.transport .tbtn{min-width:5.5rem;min-height:44px}
+.transport .topb{min-width:0;display:inline-flex;align-items:center;gap:4px;padding:0 12px}
+@media (max-width:26rem){.transport .tbtn{min-width:4.4rem}.transport .topb{min-width:0;padding:0 10px}.tr-row{gap:6px}.listen{padding:0 14px}}
+.listen{display:inline-flex;align-items:center;gap:8px;border-radius:999px;border:1px solid var(--live);background:transparent;color:var(--live);font-weight:700;padding:0 20px;min-height:48px;cursor:pointer;letter-spacing:.04em;text-transform:uppercase;font-size:13px}
+.listen .dot{width:10px;height:10px;border-radius:50%;background:var(--live)}
+.listen[aria-pressed="true"]{background:var(--live);color:var(--live-ink)}
+.listen[aria-pressed="true"] .dot{background:var(--live-ink);animation:pulse 1.2s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.25}}
+.heard{max-width:40rem;width:100%;margin:0 auto;box-sizing:border-box;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;direction:rtl;text-align:left}
+.heard b{color:var(--ink);font-weight:500}
+.tr-row{display:flex;justify-content:center;align-items:center;gap:10px}
+.tbtn[aria-pressed="true"]{background:var(--mark);border-color:var(--mark);color:var(--mark-ink)}
+body.marking .w:hover{outline:1px dashed var(--mark);outline-offset:1px}
+.mk{display:inline-block;font:700 .6em/1.3 var(--f-ui);letter-spacing:.05em;text-transform:uppercase;background:var(--mark);color:var(--mark-ink);border-radius:3px;padding:.15em .4em;margin-right:.3em;vertical-align:.2em;cursor:pointer;border:0;max-width:16em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mk::before{content:"◆ "}
+.mk.hit{opacity:.45}
+.flash{position:fixed;inset:0;z-index:50;pointer-events:none;background:var(--flash);opacity:0}
+.flash.go{animation:flash var(--flash-ms,700ms) ease-out}
+@keyframes flash{0%{opacity:0}12%{opacity:var(--flash-peak,.55)}100%{opacity:0}}
+.marksbar{max-width:40rem;width:100%;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:13px}
+.mbl{color:var(--muted)}
+.amk{display:none;font:700 .55em/1.3 var(--f-ui);letter-spacing:.05em;text-transform:uppercase;color:var(--mark);border:1px dashed var(--mark);border-radius:3px;padding:.1em .35em;margin-left:.4em;vertical-align:.25em;white-space:nowrap}
+body.autocues .amk{display:inline-block}
+.amk.hit{opacity:.45}
+.cue-strip{max-width:40rem;width:100%;margin:0 auto;box-sizing:border-box;display:flex;justify-content:space-between;align-items:center;gap:12px;border-radius:8px;padding:8px 12px;background:color-mix(in srgb,var(--mark) 14%,var(--chrome));border:1px solid var(--mark);font-weight:700;letter-spacing:.04em;text-transform:uppercase}
+.cue-strip .when{font-variant-numeric:tabular-nums;color:var(--mark);white-space:nowrap}
+.cue-strip.now{background:var(--mark);color:var(--mark-ink)}
+.cue-strip.now .when{color:var(--mark-ink)}
+.mksheet{max-width:40rem;width:100%;margin:0 auto;display:grid;gap:8px}
+.mksheet .head{font-size:13px;color:var(--muted)}
+.mksheet input{font:inherit;color:var(--ink);background:var(--paper);border:1px solid var(--rule);border-radius:8px;padding:10px;width:100%;box-sizing:border-box}
+.quick{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
+.quick button{white-space:nowrap;font-size:12px;min-height:32px}
+@media (prefers-reduced-motion:reduce){.listen .dot{animation:none!important}}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="bar">
+    <div class="brand">
+      <span class="tally" aria-hidden="true"></span>
+      <div style="min-width:0">
+        <div class="name">Sides Prompter</div>
+        <div class="doc" id="docname">Sample scene</div>
+      </div>
+    </div>
+    <div class="tools">
+      <span id="progress" class="prog"></span>
+      <button class="tbtn" id="markMode" type="button" aria-pressed="false">Marks</button>
+      <button class="tbtn cog" id="openSetup" type="button" aria-label="Settings" title="Settings" aria-expanded="false"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M19.14 12.94a7.43 7.43 0 0 0 .05-.94 7.43 7.43 0 0 0-.05-.94l2.03-1.58a.48.48 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96a7.03 7.03 0 0 0-1.62-.94l-.36-2.54A.48.48 0 0 0 13.92 2h-3.84a.48.48 0 0 0-.48.41l-.36 2.54a7.03 7.03 0 0 0-1.62.94l-2.39-.96a.48.48 0 0 0-.59.22L2.72 8.47a.47.47 0 0 0 .12.61l2.03 1.58a7.6 7.6 0 0 0 0 1.88l-2.03 1.58a.48.48 0 0 0-.12.61l1.92 3.32c.12.21.37.3.59.22l2.39-.96c.5.38 1.04.7 1.62.94l.36 2.54c.04.24.24.41.48.41h3.84c.24 0 .44-.17.48-.41l.36-2.54a7.03 7.03 0 0 0 1.62-.94l2.39.96c.22.08.47-.01.59-.22l1.92-3.32a.48.48 0 0 0-.12-.61l-2.03-1.58ZM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2Z"/></svg></button>
+    </div>
+  </div>
+  <div id="chips" class="chips" aria-label="Characters: tap a colour square to change it, tap a name to turn its highlight on or off"></div>
+  <div id="scenebar" class="scenebar" hidden>
+    <label class="scl" for="sceneSel">Scene</label>
+    <select id="sceneSel"></select>
+    <button type="button" class="tbtn lockb" id="lockBtn" aria-pressed="false" title="Only follow this scene"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5Zm-3 8V7a3 3 0 0 1 6 0v3H9Z"/></svg><span class="lt2">Lock</span></button>
+    <div class="seg" role="group" aria-label="Scene order">
+      <button type="button" class="segb" data-ord="sides"  title="Keep the order of the sides">Sides order</button>
+      <button type="button" class="segb" data-ord="number" title="Sort by scene number">Scene #</button>
+    </div>
+  </div>
+  <div id="palette" class="palette" hidden>
+    <span class="lbl">Colour for <b id="palName"></b></span>
+    <span id="palSw" style="display:contents"></span>
+    <label class="lbl" for="palHue">Custom</label><input id="palHue" type="range" min="0" max="359" step="1">
+    <button class="tbtn" id="palDone" type="button">Done</button>
+  </div>
+</header>
+
+<section id="setup" class="setup" hidden>
+  <div class="setup-in">
+    <div id="libWrap" hidden>
+      <h2>Saved sides</h2>
+      <p class="hint">Sides you load are kept in this browser so they're here next time. They aren't uploaded anywhere.</p>
+      <ul id="lib" class="lib"></ul>
+    </div>
+    <h2 id="loadHead">Load sides</h2>
+    <p class="hint">PDF sides with selectable text work best; scanned pages have no text to read. You can also paste a scene with character names in capitals on their own line and the dialogue right underneath.</p>
+    <label class="filebtn">Choose a PDF or text file<input type="file" id="file" accept=".pdf,.txt,.fountain,application/pdf,text/plain"></label>
+    <label for="paste">Or paste the scene</label>
+    <textarea id="paste" rows="8" placeholder="INT. KITCHEN - NIGHT&#10;&#10;SAM&#10;Did you lock the door?&#10;&#10;ALEX&#10;(half asleep)&#10;Twice."></textarea>
+    <div class="row">
+      <button class="tbtn primary" id="usePaste" type="button">Use pasted text</button>
+      <button class="tbtn" id="useSample" type="button">Load sample scene</button>
+      <button class="tbtn" id="closeSetup" type="button">Close</button>
+    </div>
+    <div id="cutRow" class="cutrow" hidden>
+      <span class="hint">Crossed-out sections (not shooting today)</span>
+      <div class="seg" role="group" aria-label="Crossed-out sections">
+        <button type="button" class="segb" data-cut="hide">Hide</button>
+        <button type="button" class="segb" data-cut="dim">Show dimmed</button>
+      </div>
+    </div>
+    <label class="check"><input type="checkbox" id="trackAction"> Follow stage directions too, for table reads where someone reads them aloud</label>
+    <p id="status" class="status" role="status"></p>
+
+    <h2 class="sec">Microphone</h2>
+    <div class="microw">
+      <select id="micSel" aria-label="Microphone"><option value="">System default</option></select>
+      <button class="tbtn" id="micFind" type="button">Find microphones</button>
+    </div>
+    <div class="meter" aria-hidden="true"><span id="micLevel"></span></div>
+    <label class="check"><input type="checkbox" id="predictOn"> Predict ahead to cut the delay: keeps moving at the actor’s pace while they talk, and finishes the line when they stop</label>
+    <label class="check" id="localWrap" hidden><input type="checkbox" id="localSR"> Use Chrome's on-device speech recognition. It's faster and works offline. Needs a recent version of Chrome.</label>
+    <p class="hint" id="localNote" hidden></p>
+    <p class="hint" id="micHint">Pick the mic closest to the cast, such as a lav receiver or the boom feed through an audio interface. The bar moves when the selected mic hears sound.</p>
+
+    <h2 class="sec">Mark cues</h2>
+    <label class="check" id="hapticWrap" hidden><input type="checkbox" id="hapticOn"> Buzz the phone on every cue</label>
+    <div class="cutrow">
+      <span class="hint">Cue at the end of each line, with the next speaker as the label</span>
+      <div class="seg" role="group" aria-label="Line-end cues">
+        <button type="button" class="segb" data-auto="off">Off</button>
+        <button type="button" class="segb" data-auto="change">Speaker change</button>
+        <button type="button" class="segb" data-auto="every">Every line</button>
+      </div>
+    </div>
+    <p class="hint">Flash the screen when a mark is hit, for your peripheral vision.</p>
+    <input type="checkbox" id="flashOn" checked hidden>
+    <div class="row" id="flashOpts">
+      <button class="tbtn" type="button" data-fl="off">Off</button>
+      <button class="tbtn" type="button" data-fl="soft">Soft</button>
+      <button class="tbtn" type="button" data-fl="medium">Medium</button>
+      <button class="tbtn" type="button" data-fl="strong">Strong</button>
+      <button class="tbtn" type="button" id="flashTest">Test flash</button>
+    </div>
+
+    <h2 class="sec">Offline</h2>
+    <p class="hint" id="offlineNote">Checking…</p>
+
+    <h2 class="sec">Text size</h2>
+    <div class="row">
+      <button class="tbtn" id="smaller" type="button" aria-label="Smaller text">A−</button>
+      <button class="tbtn" id="bigger" type="button" aria-label="Larger text">A+</button>
+    </div>
+  </div>
+</section>
+
+<div id="banner" class="banner" role="status" hidden></div>
+
+<div id="flash" class="flash" aria-hidden="true"></div>
+<main class="page"><article id="script" class="script" aria-live="off"></article></main>
+
+<nav class="transport" aria-label="Scene controls">
+  <div id="cueStrip" class="cue-strip" role="status" hidden><span id="cueLabel"></span><span id="cueWhen" class="when"></span></div>
+  <div id="marksbar" class="marksbar" hidden>
+    <span class="mbl">Cue at the end of each line</span>
+    <div class="seg" role="group" aria-label="Line-end cues">
+        <button type="button" class="segb" data-auto="off">Off</button>
+        <button type="button" class="segb" data-auto="change">Speaker change</button>
+        <button type="button" class="segb" data-auto="every">Every line</button>
+      </div>
+  </div>
+  <div id="mksheet" class="mksheet" hidden>
+    <div class="head">Focus mark before “<b id="mkWord"></b>”</div>
+    <div id="mkQuick" class="quick"></div>
+    <input id="mkLabel" type="text" maxlength="40" placeholder="e.g. Rack to Teddy 6'" aria-label="Mark label">
+    <div class="row">
+      <button class="tbtn primary" id="mkSave" type="button">Save mark</button>
+      <button class="tbtn" id="mkDelete" type="button">Remove</button>
+      <button class="tbtn" id="mkCancel" type="button">Cancel</button>
+      <button class="tbtn" id="mkClear" type="button" style="margin-left:auto">Clear all marks</button>
+    </div>
+  </div>
+  <div id="heardLine" class="heard" aria-live="polite" hidden></div>
+  <div class="tr-row">
+    <button class="tbtn topb" id="top" type="button" title="Back to the top of this scene (T)"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M5 3h14v2H5zM12 7l6 6h-4v8h-4v-8H6z"/></svg><span>Top</span></button>
+    <button class="tbtn" id="prev" type="button">Back</button>
+    <button class="listen" id="listen" type="button" aria-pressed="false"><span class="dot"></span><span id="listenLabel">Listen</span></button>
+    <button class="tbtn" id="next" type="button">Next</button>
+  </div>
+</nav>
+
+<script src="lib/pdf.min.js"></script>
+<script>
+const SAMPLE=`14 INT. ALL-NIGHT DINER - 3 A.M. 14
+
+Rain on the windows. MARGO (40s, ferry captain's jacket) slides into a booth across from her brother TEDDY (30s), who hasn't touched his coffee.
+
+MARGO
+You said it was an emergency.
+
+TEDDY
+It is. Sort of.
+
+MARGO
+Teddy, I left a boat full of tourists at the dock.
+
+TEDDY
+(not looking up)
+I sold Dad's truck.
+
+A long beat. The waitress, JUNE (60s), arrives with a pot of coffee.
+
+JUNE
+Top you off, hon?
+
+MARGO
+Please. Something stronger if you've got it.
+
+JUNE
+This is a diner. I've got pie.
+
+She pours and moves off.
+
+MARGO
+Who did you sell it to?
+
+TEDDY
+Guy from Hope. Paid cash. He said he'd keep the dent in the tailgate.
+
+MARGO
+That dent is the only part worth keeping.
+
+TEDDY
+That's what I told him.
+
+Margo almost laughs. She reaches across, takes his cold coffee and drinks it anyway.
+
+MARGO
+How much?
+
+TEDDY
+Enough to fix the roof before winter.
+
+MARGO
+(quiet)
+Then you did the right thing.
+
+9 EXT. GRAVEL ROAD - DAY (FLASHBACK) 9
+
+Young TEDDY (10) sits on the tailgate of an old truck, swinging his boots. Their DAD (40s) checks the tire.
+
+TEDDY
+Is it gonna make it to Hope?
+
+DAD
+It's made it everywhere else.`;
+
+const HUES=[52,330,140,205,28,275,172,0];
+const NUM={0:'zero',1:'one',2:'two',3:'three',4:'four',5:'five',6:'six',7:'seven',8:'eight',9:'nine',10:'ten',11:'eleven',12:'twelve',20:'twenty',100:'hundred'};
+const $=s=>document.querySelector(s);
+const scriptEl=$('#script'),chipsEl=$('#chips'),statusEl=$('#status'),bannerEl=$('#banner'),progEl=$('#progress');
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let blocks=[],words=[],starts=[],ptr=0,hidden=new Set(),hueOf={},trackAction=false,nowSp=null,nextEl=null,heard=[];
+let allTotal=0,all=[],markers=new Map(),markMode=false,docName='Sample: The Truck',editIdx=-1,hold=null,holdTimer;
+const WARN=6;
+
+function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
+// Words are compared in a normalised form, so the recogniser's spelling and the script's typing can differ:
+// numbers become words ("22" = "twenty-two"), hyphens and slashes split ("self-conscious" = "self conscious"),
+// and a few common variants are merged ("okay" = "OK").
+const ONES=['zero','one','two','three','four','five','six','seven','eight','nine','ten','eleven','twelve','thirteen','fourteen','fifteen','sixteen','seventeen','eighteen','nineteen'];
+const TENS=['','','twenty','thirty','forty','fifty','sixty','seventy','eighty','ninety'];
+function numWords(n){
+  if(n<20)return [ONES[n]];
+  if(n<100)return [TENS[Math.floor(n/10)]].concat(n%10?[ONES[n%10]]:[]);
+  if(n<1000)return [ONES[Math.floor(n/100)],'hundred'].concat(n%100?numWords(n%100):[]);
+  if(n>=1100&&n<=2099&&n%100!==0&&Math.floor(n/100)!==20)return numWords(Math.floor(n/100)).concat(n%100<10?['oh',ONES[n%100]]:numWords(n%100));
+  if(n<1000000)return numWords(Math.floor(n/1000)).concat(['thousand'],n%1000?numWords(n%1000):[]);
+  return [String(n)];
+}
+const SYN={okay:'ok',alright:'allright',mister:'mr',doctor:'dr',til:'till',until:'till',cuz:'cause',because:'cause',ya:'you',yeah:'yeah',yep:'yeah',yup:'yeah',gotta:'gotta',theyre:'theyre'};
+function toks(t){
+  const out=[];
+  for(const part of t.toLowerCase().replace(/[’'`]/g,'').replace(/&/g,' and ').split(/[\s\-–—\/]+/)){
+    const c=part.replace(/[^a-z0-9]/g,'');if(!c)continue;
+    if(/^\d{1,6}$/.test(c))out.push(...numWords(+c));
+    else{const m=c.match(/^(\d+)(st|nd|rd|th)$/);out.push(m?c:(SYN[c]||c))}
+  }
+  return out;
+}
+function norm(w){return toks(w).join('')}
+function norms(s){return toks(s)}
+let bannerTimer;
+function banner(msg,ms){bannerEl.textContent=msg;bannerEl.hidden=false;clearTimeout(bannerTimer);if(ms)bannerTimer=setTimeout(()=>bannerEl.hidden=true,ms)}
+
+/* ---------- parsing ---------- */
+const HEAD=/^(INT|EXT|EST|I\/E|INT\.?\/EXT)[\.\s\/]/i;
+function sceneHead(t,given){
+  let num=given||null,rest=t.replace(/^\./,'');
+  const lead=rest.match(/^([A-Z]?\d+[A-Z]{0,3})\.?\s+(.*)$/);
+  if(lead&&HEAD.test(lead[2])){num=num||lead[1];rest=lead[2]}
+  const trail=rest.match(/^(.*?)\s+([A-Z]?\d+[A-Z]{0,3})\.?$/);
+  if(trail&&num&&trail[2]===num)rest=trail[1];
+  const fnt=rest.match(/^(.*?)\s*#([\w.-]+)#$/);
+  if(fnt){num=num||fnt[2];rest=fnt[1]}
+  return {num,text:rest.trim()};
+}
+function isHead(t){const r=t.replace(/^[A-Z]?\d+[A-Z]{0,3}\.?\s+/,'');return (/[A-Z]/.test(r)&&r===r.toUpperCase()&&HEAD.test(r))||/^\.[A-Z]/.test(t)}
+const TITLE=/^(OMITTED|MAIN TITLES?|OPENING TITLES|TITLE CARD.*|COLD OPEN|TEASER|THE END|END (OF )?(EPISODE|TEASER|COLD OPEN|ACT \w+)|(END OF )?ACT (ONE|TWO|THREE|FOUR|FIVE|SIX|SEVEN|\d+)|SMASH CUT.*|CUT TO BLACK\.?|FADE (IN|OUT)[:.]?)$/;
+const SKIP=/^(\(?(MORE|CONTINUED|CONT'?D)\)?:?|\d+\.?|CONTINUED:?\s*(\(\d+\))?)$/i;
+function classify(lines,useIndent){
+  const out=[];let cur=null,lastAction=null,lastNum=null,cutNow=false;
+  const push=b=>{b.cut=cutNow;out.push(b)};
+  for(let i=0;i<lines.length;i++){
+    const L=lines[i];
+    if(L.blank){cur=null;lastAction=null;continue}
+    if(!!L.cut!==cutNow){cutNow=!!L.cut;cur=null;lastAction=null}
+    const t=L.text.replace(/^(\*\s*)+/,'').replace(/(\s*\*)+$/,'').trim();
+    const cont=t.match(/^([A-Z]?\d+[A-Z]{0,3})?\s*CONTINUED:?\s*(\(\d+\))?\s*([A-Z]?\d+[A-Z]{0,3})?$/i);
+    if(cont){const n=L.num||cont[1]||cont[3];if(n&&n!==lastNum){push({type:'scene',text:'(continued)',num:n});lastNum=n;cur=null;lastAction=null}continue}
+    if(!t||SKIP.test(t))continue;
+    if(TITLE.test(t)){push({type:'trans',text:t});cur=null;lastAction=null;continue}
+    const caps=/[A-Z]/.test(t)&&t===t.toUpperCase();
+    if(isHead(t)){const h=sceneHead(t,L.num);push({type:'scene',text:h.text,num:h.num});lastNum=h.num||lastNum;cur=null;lastAction=null;continue}
+    if(caps&&/(TO:|IN:|OUT\.|TO BLACK\.?)$/.test(t)){push({type:'trans',text:t});cur=null;lastAction=null;continue}
+    const bare=t.replace(/\(.*?\)/g,'').replace(/\^$/,'').trim();
+    const cueish=(caps&&t.length<=45&&bare.length>0&&!/[!?.,]$/.test(bare))||/^@/.test(t);
+    const nxt=lines[i+1];
+    if(cueish&&(useIndent?(L.dx>=95&&L.dx<240):(nxt&&!nxt.blank))){
+      const ext=(t.match(/\((?!CONT)[^)]*\)/i)||[''])[0];
+      const name=bare.replace(/^@/,'').replace(/\s+CONT'?D\.?$/i,'').replace(/\s+/g,' ').trim();
+      cur={type:'speech',char:name,ext,parts:[]};push(cur);lastAction=null;continue}
+    if(cur&&(!useIndent||L.dx>=30)){
+      const last=cur.parts[cur.parts.length-1];
+      if(last&&last.type==='paren'&&!last.text.includes(')'))last.text+=' '+t;
+      else if(t.startsWith('('))cur.parts.push({type:'paren',text:t});
+      else if(last&&last.type==='dia')last.text+=' '+t;
+      else cur.parts.push({type:'dia',text:t});
+      continue}
+    cur=null;
+    if(lastAction)lastAction.text+=' '+t;else{lastAction={type:'action',text:t};push(lastAction)}
+  }
+  return out.map(b=>b.type==='speech'&&!b.parts.some(x=>x.type==='dia')?{type:'trans',text:b.char+(b.ext?' '+b.ext:''),cut:b.cut}:b);
+}
+function parseText(text){
+  const raw=text.replace(/\t/g,'    ').split(/\r?\n/);
+  const ind=raw.filter(l=>l.trim()).map(l=>l.match(/^ */)[0].length);
+  const useIndent=ind.filter(n=>n>=8).length>ind.length*0.3;
+  const min=useIndent?Math.min(...ind):0;
+  return classify(raw.map(l=>({text:l.trim(),blank:!l.trim(),dx:(l.match(/^ */)[0].length-min)*7.2})),useIndent);
+}
+// Crossed-out sections in production sides are a filled box (with an X) drawn over the text.
+async function findCutBoxes(page,pw,ph){
+  try{
+    const O=pdfjsLib.OPS,ol=await page.getOperatorList();
+    const mul=(a,b)=>[a[0]*b[0]+a[2]*b[1],a[1]*b[0]+a[3]*b[1],a[0]*b[2]+a[2]*b[3],a[1]*b[2]+a[3]*b[3],a[0]*b[4]+a[2]*b[5]+a[4],a[1]*b[4]+a[3]*b[5]+a[5]];
+    const ap=(m,x,y)=>[m[0]*x+m[2]*y+m[4],m[1]*x+m[3]*y+m[5]];
+    let ctm=[1,0,0,1,0,0],fill=[0,0,0],path=null;const st=[],out=[];
+    const white=c=>{if(typeof c==='string'){const v=parseInt(c.replace('#',''),16);return ((v>>16)&255)>235&&((v>>8)&255)>235&&(v&255)>235}return c&&c[0]>235&&c[1]>235&&c[2]>235};
+    ol.fnArray.forEach((f,i)=>{const a=ol.argsArray[i];
+      if(f===O.save||f===O.paintFormXObjectBegin){st.push([ctm,fill]);if(f===O.paintFormXObjectBegin&&a&&a[0])ctm=mul(ctm,a[0])}
+      else if(f===O.restore||f===O.paintFormXObjectEnd){const v=st.pop();if(v){ctm=v[0];fill=v[1]}}
+      else if(f===O.transform)ctm=mul(ctm,a);
+      else if(f===O.setFillRGBColor)fill=a;
+      else if(f===O.setFillGray)fill=[a[0]*255,a[0]*255,a[0]*255];
+      else if(f===O.constructPath){const mm=a&&a[2];if(mm&&mm.length===4){const p1=ap(ctm,mm[0],mm[2]),p2=ap(ctm,mm[1],mm[3]);
+        path=[Math.min(p1[0],p2[0]),Math.max(p1[0],p2[0]),Math.min(p1[1],p2[1]),Math.max(p1[1],p2[1])]}else path=null}
+      else if(f===O.fill||f===O.eoFill||f===O.fillStroke||f===O.eoFillStroke){
+        if(path&&!white(fill)){const w=path[1]-path[0],hh=path[3]-path[2];
+          if(w>=pw*0.5&&hh>=12&&w*hh<pw*ph*0.9)out.push(path)}
+        path=null}
+    });
+    return out;
+  }catch(_){return []}
+}
+async function parsePdf(file){
+  pdfjsLib.GlobalWorkerOptions.workerSrc='lib/pdf.worker.min.js';
+  const pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise;
+  const rows=[];
+  for(let p=1;p<=pdf.numPages;p++){
+    const page=await pdf.getPage(p);const vp=page.getViewport({scale:1}),h=vp.height,pw=vp.width;
+    const cutBoxes=await findCutBoxes(page,pw,h);
+    const tc=await page.getTextContent();
+    const items=tc.items.filter(i=>i.str&&i.str.trim()&&Math.abs(i.transform[1])<0.01&&Math.abs(i.transform[2])<0.01&&!/^\*+$/.test(i.str.trim()))
+      .map(i=>({x:i.transform[4],y:i.transform[5],w:i.width,s:i.str}));
+    const groups=[];
+    for(const it of items){let g=groups.find(g=>Math.abs(g.y-it.y)<2.5);if(!g){g={y:it.y,items:[]};groups.push(g)}g.items.push(it)}
+    groups.sort((a,b)=>b.y-a.y);
+    const pageRows=[];
+    for(const g of groups){
+      if(g.y>h-48||g.y<30)continue;
+      const its=g.items.sort((a,b)=>a.x-b.x);
+      let num=null;
+      const NUMRX=/^[A-Z]?\d+[A-Z]{0,3}\.?$/;
+      while(its.length>1&&NUMRX.test(its[0].s.trim())){num=num||its[0].s.trim().replace(/\.$/,'');its.shift()}
+      while(its.length>1&&NUMRX.test(its[its.length-1].s.trim())){num=num||its[its.length-1].s.trim().replace(/\.$/,'');its.pop()}
+      let text='';let end=null;
+      for(const it of its){if(end!==null&&it.x-end>1.5&&!/\s$/.test(text))text+=' ';text+=it.s;end=it.x+it.w}
+      const cut=cutBoxes.some(b=>g.y>=b[2]-3&&g.y<=b[3]+3&&its[0].x>=b[0]-6&&its[0].x<=b[1]);
+      pageRows.push({text:text.replace(/\s+/g,' ').trim(),x:its[0].x,y:g.y,num,page:p,edge:g.y>h*0.88||g.y<h*0.1,cut});
+    }
+    const gaps=[];for(let i=1;i<pageRows.length;i++)gaps.push(pageRows[i-1].y-pageRows[i].y);
+    const small=gaps.filter(x=>x>=4).sort((a,b)=>a-b);
+    const lh=small.length?small[Math.floor(small.length*0.15)]:12;
+    pageRows.forEach((r,i)=>{if(i>0&&pageRows[i-1].y-r.y>lh*1.5)rows.push({blank:true});rows.push(r)});
+    rows.push({blank:true});
+  }
+  // drop running headers/footers: edge-of-page rows that repeat on several pages
+  const sig=r=>r.text.replace(/\d+/g,'#').replace(/\s+/g,' ').toUpperCase();
+  const pagesBySig=new Map();
+  rows.forEach(r=>{if(!r.blank&&r.edge){const k=sig(r);if(!pagesBySig.has(k))pagesBySig.set(k,new Set());pagesBySig.get(k).add(r.page)}});
+  const need=2;
+  for(let i=rows.length-1;i>=0;i--){const r=rows[i];if(!r.blank&&r.edge&&!/CONTINUED/i.test(r.text)&&pagesBySig.get(sig(r)).size>=need)rows.splice(i,1)}
+  const real=rows.filter(r=>!r.blank);
+  if(!real.length)throw new Error('no text found. It may be a scanned PDF; paste the text instead');
+  const long=real.filter(r=>r.text.length>25);
+  const left=Math.min(...(long.length?long:real).map(r=>r.x));
+  return classify(rows.map(r=>r.blank?r:{text:r.text,dx:r.x-left,blank:false,num:r.num,cut:r.cut}),true);
+}
+
+/* ---------- scene order ---------- */
+let silent=false;
+let conf=0;
+function jumpTo(n){silent=true;hold=null;try{setPtr(n,'none')}finally{silent=false}heard=[];conf=ptr;predReset()}
+let cutMode='hide';try{cutMode=localStorage.getItem('sp-cut')||'hide'}catch(_){}
+let sceneOrder='sides';try{sceneOrder=localStorage.getItem('sp-order')||'sides'}catch(_){}
+let scenes=[];
+function scKey(n){const m=String(n||'').match(/^(\d+)(.*)$/);return m?[+m[1],m[2]]:[Infinity,String(n||'')]}
+function scCmp(a,b){const x=scKey(a),y=scKey(b);return x[0]-y[0]||x[1].localeCompare(y[1])}
+function countTokens(t){return t.split(/\s+/).filter(Boolean).length}
+function indexBlocks(){
+  let g=0;
+  for(const b of blocks){
+    b.gBase=g;
+    if(b.type==='action')g+=countTokens(b.text);
+    else if(b.type==='speech')for(const pt of b.parts)if(pt.type==='dia')g+=countTokens(pt.text);
+  }
+  return g;
+}
+function orderedBlocks(){
+  const segs=[];let cur={num:null,pre:true,blocks:[],i:0};segs.push(cur);
+  blocks.forEach(b=>{if(b.type==='scene'){cur={num:b.num,pre:false,blocks:[],i:segs.length};segs.push(cur)}cur.blocks.push(b)});
+  let last=null;segs.forEach(sg=>{if(!sg.pre){sg.key=sg.num||last;if(sg.num)last=sg.num}});
+  if(sceneOrder==='number'){
+    const pre=segs.filter(x=>x.pre),rest=segs.filter(x=>!x.pre);
+    rest.sort((a,b)=>(a.key&&b.key?scCmp(a.key,b.key):0)||a.i-b.i);
+    return pre.concat(rest).flatMap(x=>x.blocks);
+  }
+  return segs.flatMap(x=>x.blocks);
+}
+
+/* ---------- render ---------- */
+function addWords(p,text,owner,tracked,base){
+  let k=0;
+  text.split(/(\s+)/).forEach(tok=>{
+    if(!tok)return;if(/^\s+$/.test(tok)){p.append(tok);return}
+    const s=el('span','w',tok);const sub=toks(tok);
+    s.dataset.g=all.length;const rec={n:sub.join(''),el:s,sp:owner,at:0,og:base+k++};all.push(rec);
+    if(sub.length&&tracked){s.dataset.i=words.length;sub.forEach(x=>words.push({n:x,el:s,sp:owner,g:all.length-1}))}
+    p.append(s)});
+}
+function render(){
+  scriptEl.textContent='';words=[];all=[];starts=[];hueOf={};scenes=[];
+  const total=indexBlocks();nowSp=null;nextEl=null;ptr=0;heard=[];
+  const order=[],counts={};
+  blocks.forEach(b=>{if(b.type==='speech'&&!b.cut){if(!(b.char in counts)){counts[b.char]=0;order.push(b.char)}counts[b.char]++}});
+  blocks.forEach(b=>{if(b.type==='speech'&&b.cut&&!(b.char in counts)&&cutMode==='dim'){counts[b.char]=0;order.push(b.char)}});
+  const nCut=blocks.filter(b=>b.cut).length;$('#cutRow').hidden=!nCut;
+  const savedCols=loadCols();
+  order.forEach((c,i)=>hueOf[c]=c in savedCols?savedCols[c]:HUES[i%HUES.length]);
+  closePalette();
+  const frag=document.createDocumentFragment();
+  for(const b of orderedBlocks()){
+    if(b.cut&&cutMode==='hide')continue;
+    const live=!b.cut;
+    if(b.type==='scene'){
+      const h=el('h2','scene'+(b.cut?' cut':''));if(b.num){h.append(el('span','scnum',b.num))}h.append(b.text);
+      h.dataset.sc=scenes.length;scenes.push({num:b.num,text:b.text+(b.cut?'  (not shooting)':''),start:words.length,el:h});frag.append(h);continue}
+    if(b.type==='trans'){frag.append(el('p','trans'+(b.cut?' cut':''),b.text));continue}
+    if(b.type==='action'){const p=el('p','action'+(b.cut?' cut':''));const tr=trackAction&&live;if(tr)starts.push(words.length);addWords(p,b.text,p,tr,b.gBase);frag.append(p);continue}
+    const sp=el('div','speech'+(b.cut?' cut':''));sp.style.setProperty('--h',hueOf[b.char]??0);sp.dataset.char=b.char;
+    if(hidden.has(b.char))sp.classList.add('off');
+    const cue=el('div','cue',b.char);if(b.ext)cue.append(' ',el('span','ext',b.ext));sp.append(cue);
+    let first=true,base=b.gBase;
+    for(const part of b.parts){
+      if(part.type==='paren'){sp.append(el('div','paren',part.text));continue}
+      const p=el('p','dia');if(first&&live){starts.push(words.length);first=false}addWords(p,part.text,sp,live,base);base+=countTokens(part.text);sp.append(p)}
+    frag.append(sp);
+  }
+  scriptEl.append(frag);
+  let nextT=words.length;
+  for(let g=all.length-1;g>=0;g--){if(all[g].el.dataset.i!==undefined)nextT=+all[g].el.dataset.i;all[g].at=nextT}
+  renderChips(order,counts);
+  allTotal=total;
+  renderScenes();
+  relock();
+  loadMarks();
+  buildAutoCues();
+  buildBlockEnds();
+  setPtr(0,'none');conf=0;
+  return order.length;
+}
+function renderChips(order,counts){
+  chipsEl.textContent='';
+  order.forEach(c=>{
+    const chip=el('span','chip');chip.style.setProperty('--h',hueOf[c]);chip.dataset.char=c;
+    const swb=el('button','swb');swb.type='button';swb.setAttribute('aria-label','Change colour for '+c);swb.append(el('span','sw'));
+    swb.onclick=()=>openPalette(c);
+    const nmb=el('button','nmb');nmb.type='button';nmb.setAttribute('aria-pressed',String(!hidden.has(c)));
+    nmb.append(el('span','nm',c),el('span','ct',counts[c]));
+    nmb.onclick=()=>{hidden.has(c)?hidden.delete(c):hidden.add(c);nmb.setAttribute('aria-pressed',String(!hidden.has(c)));chip.classList.toggle('hiddenc',hidden.has(c));
+      scriptEl.querySelectorAll('.speech').forEach(s=>{if(s.dataset.char===c)s.classList.toggle('off',hidden.has(c))})};
+    chip.append(swb,nmb);chipsEl.append(chip)});
+}
+const PALETTE=[52,28,0,330,300,275,205,172,140,85];
+let palChar=null;
+function colKey(){return 'sp-col:'+docName}
+function loadCols(){try{return JSON.parse(localStorage.getItem(colKey())||'{}')}catch(_){return {}}}
+function setHue(c,h){
+  hueOf[c]=h;
+  scriptEl.querySelectorAll('.speech').forEach(s=>{if(s.dataset.char===c)s.style.setProperty('--h',h)});
+  chipsEl.querySelectorAll('.chip').forEach(ch=>{if(ch.dataset.char===c)ch.style.setProperty('--h',h)});
+  const cols=loadCols();cols[c]=h;try{localStorage.setItem(colKey(),JSON.stringify(cols))}catch(_){}
+  $('#palHue').value=h;
+  $('#palSw').querySelectorAll('.pick').forEach(p=>p.setAttribute('aria-pressed',String(+p.dataset.h===h)));
+}
+function openPalette(c){
+  if(palChar===c){closePalette();return}
+  palChar=c;$('#palName').textContent=c;
+  const box=$('#palSw');box.textContent='';
+  PALETTE.forEach(h=>{const b=el('button','pick');b.type='button';b.dataset.h=h;b.style.setProperty('--h',h);b.setAttribute('aria-label','Hue '+h);b.setAttribute('aria-pressed',String(hueOf[c]===h));b.onclick=()=>setHue(c,h);box.append(b)});
+  $('#palHue').value=hueOf[c];$('#palHue').style.accentColor=`hsl(${hueOf[c]} 90% 45%)`;
+  chipsEl.querySelectorAll('.chip').forEach(ch=>ch.classList.toggle('picking',ch.dataset.char===c));
+  $('#palette').hidden=false;
+}
+function closePalette(){palChar=null;$('#palette').hidden=true;chipsEl.querySelectorAll('.chip').forEach(ch=>ch.classList.remove('picking'))}
+$('#palHue').oninput=e=>{if(palChar){setHue(palChar,+e.target.value);e.target.style.accentColor=`hsl(${e.target.value} 90% 45%)`}};
+$('#palDone').onclick=closePalette;
+
+/* ---------- position ---------- */
+function renderScenes(){
+  const bar=$('#scenebar'),sel=$('#sceneSel');
+  bar.hidden=scenes.length<2;sel.textContent='';
+  scenes.forEach((sc,i)=>sel.append(new Option((sc.num?sc.num+'  ':'')+sc.text,i)));
+  const numbered=scenes.filter(x=>x.num).length>=2;
+  $('#scenebar .seg').hidden=!numbered;
+  document.querySelectorAll('[data-ord]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.ord===sceneOrder)));
+}
+function syncCutUI(){document.querySelectorAll('[data-cut]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.cut===cutMode)))}
+document.querySelectorAll('[data-cut]').forEach(b=>b.onclick=()=>{
+  if(cutMode===b.dataset.cut)return;cutMode=b.dataset.cut;try{localStorage.setItem('sp-cut',cutMode)}catch(_){}
+  syncCutUI();closeMarkSheet();render()});
+syncCutUI();
+let lockIdx=-1,lockKey=null;
+const scKeyOf=sc=>(sc.num||'')+'|'+sc.text;
+function lockRange(){
+  if(lockIdx<0||!scenes[lockIdx])return [0,words.length];
+  return [scenes[lockIdx].start,lockIdx+1<scenes.length?scenes[lockIdx+1].start:words.length];
+}
+function sceneOfWord(i){let c=0;scenes.forEach((sc,k)=>{if(sc.start<=i)c=k});return c}
+function applyLockView(){
+  const on=lockIdx>=0;$('#lockBtn').setAttribute('aria-pressed',String(on));
+  $('#lockBtn').title=on?'Locked: only following this scene. Tap to unlock.':'Only follow this scene';
+  let sc=-1;
+  for(const ch of scriptEl.children){
+    if(ch.classList.contains('scene'))sc=+ch.dataset.sc;
+    ch.classList.toggle('outlock',on&&sc!==lockIdx);
+  }
+}
+function setLock(i,quiet){
+  if(i<0||!scenes[i]){lockIdx=-1;lockKey=null;applyLockView();if(!quiet)banner('Scene unlocked. The app follows the whole sides again.',3000);return}
+  lockIdx=i;lockKey=scKeyOf(scenes[i]);applyLockView();
+  const sc=scenes[i];
+  if(!quiet)banner(`Locked to ${sc.num?'scene '+sc.num:sc.text}. The app only follows this scene, stops at its end, and goes back to the top for a new take. Tap the lock to release.`,6000);
+}
+function relock(){
+  if(!lockKey){lockIdx=-1;applyLockView();return}
+  const i=scenes.findIndex(sc=>scKeyOf(sc)===lockKey);
+  lockIdx=i;if(i<0)lockKey=null;applyLockView();
+}
+$('#lockBtn').onclick=()=>{if(lockIdx>=0)setLock(-1);else setLock(currentScene())};
+function currentScene(){if(lockIdx>=0)return lockIdx;let c=0;scenes.forEach((sc,i)=>{if(sc.start<=ptr)c=i});return c}
+$('#sceneSel').onchange=e=>{const i=+e.target.value,sc=scenes[i];if(!sc)return;setLock(i);jumpTo(sc.start);
+  sc.el.scrollIntoView({behavior:reduce?'auto':'smooth',block:'start'})};
+document.querySelectorAll('[data-ord]').forEach(b=>b.onclick=()=>{
+  if(sceneOrder===b.dataset.ord)return;
+  sceneOrder=b.dataset.ord;try{localStorage.setItem('sp-order',sceneOrder)}catch(_){}
+  closeMarkSheet();render();scrollTo({top:0});
+  banner(sceneOrder==='number'?'Scenes sorted by scene number.':'Scenes back in the order of the sides.',3000)});
+function setPtr(n,scroll){
+  n=Math.max(0,Math.min(words.length,n));
+  const [lkLo,lkHi]=lockRange();if(lockIdx>=0)n=Math.max(lkLo,Math.min(lkHi,n));
+  if(n>ptr&&!silent){for(const {m} of allCues())if(m.at>=ptr&&m.at<n){hold=m.label;clearTimeout(holdTimer);holdTimer=setTimeout(()=>{hold=null;updateCue()},1800)}}
+  else if(n<ptr)hold=null;
+  const lo=Math.min(ptr,n),hi=Math.max(ptr,n);
+  for(let i=lo;i<hi;i++)words[i].el.classList.toggle('said',i<n);
+  ptr=n;
+  if(nextEl)nextEl.classList.remove('next');
+  const atLockEnd=lockIdx>=0&&ptr>=lkHi;
+  nextEl=!atLockEnd&&words[ptr]?words[ptr].el:null;if(nextEl)nextEl.classList.add('next');
+  const w=atLockEnd?words[lkHi-1]:(words[ptr]||words[ptr-1]);const sp=w?w.sp:null;
+  const newBlock=sp!==nowSp;
+  if(newBlock){if(nowSp)nowSp.classList.remove('now');nowSp=sp;if(sp)sp.classList.add('now')}
+  const k=starts.filter(s=>s<=ptr).length;
+  if(scenes.length>1){const c=String(currentScene());if($('#sceneSel').value!==c)$('#sceneSel').value=c}
+  progEl.textContent=starts.length?`Line ${Math.max(1,k)} of ${starts.length}`:'';
+  updateCue();
+  if(w&&scroll!=='none')follow(w.el,scroll==='jump'||newBlock);
+}
+function follow(t,force){
+  const r=t.getBoundingClientRect(),vh=innerHeight;
+  if(force||r.top<vh*.2||r.top>vh*.42)scrollTo({top:scrollY+r.top-vh*.32,behavior:reduce?'auto':'smooth'});
+}
+function nextLine(){const s=starts.find(s=>s>ptr);setPtr(s===undefined?words.length:s,'jump');heard=[];conf=ptr;predReset()}
+function prevLine(){let s=0;for(const x of starts){if(x<ptr)s=x;else break}setPtr(s,'jump');heard=[];conf=ptr;predReset()}
+
+/* ---------- focus marks ---------- */
+const FLASH={soft:[.12,450],medium:[.22,550],strong:[.35,650]};
+let flashOn=true,flashLvl='medium';
+try{flashOn=localStorage.getItem('sp-flash')!=='0';flashLvl=localStorage.getItem('sp-flashlvl')||'medium'}catch(_){}
+function applyFlash(){
+  const [pk,ms]=FLASH[flashLvl]||FLASH.medium;const f=$('#flash');
+  f.style.setProperty('--flash-peak',pk);f.style.setProperty('--flash-ms',ms+'ms');
+  $('#flashOn').checked=flashOn;
+  document.querySelectorAll('#flashOpts [data-fl]').forEach(b=>b.setAttribute('aria-pressed',String(flashOn?b.dataset.fl===flashLvl:b.dataset.fl==='off')));
+  $('#flashTest').disabled=!flashOn;
+  try{localStorage.setItem('sp-flash',flashOn?'1':'0');localStorage.setItem('sp-flashlvl',flashLvl)}catch(_){}
+}
+let hapticOn=true;try{hapticOn=localStorage.getItem('sp-haptic')!=='0'}catch(_){}
+function flashCue(force){
+  if(!flashOn&&!force)return;
+  const f=$('#flash');f.classList.remove('go');void f.offsetWidth;f.classList.add('go');
+}
+$('#flash').addEventListener('animationend',()=>$('#flash').classList.remove('go'));
+$('#flashOn').onchange=e=>{flashOn=e.target.checked;applyFlash()};
+document.querySelectorAll('#flashOpts [data-fl]').forEach(b=>b.onclick=()=>{
+  if(b.dataset.fl==='off'){flashOn=false;applyFlash();return}
+  flashOn=true;flashLvl=b.dataset.fl;applyFlash();flashCue(true)});
+$('#flashTest').onclick=()=>flashCue(true);
+applyFlash();
+function markKey(){return 'sp-mk2:'+docName+':'+allTotal}
+function saveMarks(){try{localStorage.setItem(markKey(),JSON.stringify([...markers].map(([g,m])=>[all[g].og,m.label])))}catch(_){}
+  $('#markMode').textContent=markers.size?`Marks (${markers.size})`:'Marks'}
+function loadMarks(){
+  markers=new Map();hold=null;
+  let saved=[];try{saved=JSON.parse(localStorage.getItem(markKey())||'[]')}catch(_){}
+  const byOg=new Map(all.map((r,g)=>[r.og,g]));
+  saved.forEach(([og,l])=>{if(byOg.has(og))placeMark(byOg.get(og),l)});
+  $('#markMode').textContent=markers.size?`Marks (${markers.size})`:'Marks';
+}
+function placeMark(g,label){
+  removeMark(g);
+  const f=el('button','mk',label);f.type='button';f.dataset.mk=g;f.title='Focus mark: '+label;
+  all[g].el.before(f);markers.set(g,{label,el:f,at:all[g].at,fired:all[g].at<=ptr});
+  if(all[g].at<ptr)f.classList.add('hit');
+}
+function removeMark(i){const m=markers.get(i);if(m){m.el.remove();markers.delete(i)}}
+let autoMode='off';try{autoMode=localStorage.getItem('sp-auto')||'off'}catch(_){}
+let autoCues=[];
+function buildAutoCues(){
+  scriptEl.querySelectorAll('.amk').forEach(e=>e.remove());
+  autoCues=[];
+  document.body.classList.toggle('autocues',autoMode!=='off');
+  if(autoMode==='off')return;
+  const lastOf=new Map();
+  words.forEach((w,i)=>{if(w.sp.classList.contains('speech'))lastOf.set(w.sp,i)});
+  for(const [sp,i] of lastOf){
+    const own=sp.dataset.char,at=i+1;
+    let next=null;for(let j=at;j<words.length;j++){const c=words[j].sp.dataset.char;if(c){next=c;break}}
+    if(autoMode==='change'&&(!next||next===own))continue;
+    const sceneEnd=scenes.some(sc=>sc.start===at)||at>=words.length;
+    const label=sceneEnd?'End of scene':(next&&next!==own?'Rack to '+next:'End of line');
+    const tag=el('span','amk',sceneEnd?'▸ end of scene':(next&&next!==own?'▸ '+next:'▸ end'));tag.title='Line-end cue: '+label;
+    words[i].el.after(tag);
+    autoCues.push({at,label,el:tag,fired:at<=ptr,auto:true});
+  }
+}
+function allCues(){
+  const list=[];for(const [g,m] of markers)list.push({g,m});
+  autoCues.forEach((m,k)=>{if(![...markers.values()].some(x=>x.at===m.at))list.push({g:1e9+k,m})});
+  return list;
+}
+function setAutoMode(v){
+  autoMode=v;try{localStorage.setItem('sp-auto',v)}catch(_){}
+  document.querySelectorAll('[data-auto]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.auto===v)));
+  if(words.length){buildAutoCues();updateCue()}
+}
+document.querySelectorAll('[data-auto]').forEach(b=>b.onclick=()=>setAutoMode(b.dataset.auto));
+document.querySelectorAll('[data-auto]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.auto===autoMode)));
+function updateCue(){
+  const strip=$('#cueStrip');
+  const cues=allCues();
+  let up=null;for(const c of cues)if(c.m.at>=ptr&&(!up||c.m.at<up.m.at||(c.m.at===up.m.at&&c.g<up.g)))up=c;
+  let flashed=false;
+  cues.forEach(({m})=>{m.el.classList.toggle('hit',m.at<ptr);
+    if(m.at<=ptr&&!m.fired){m.fired=true;if(!flashed&&!silent&&(listening||ptr>0)){flashed=true;flashCue();if(NATIVE&&hapticOn)native({cmd:'haptic'})}}else if(m.at>ptr)m.fired=false});
+  const d=up?up.m.at-ptr:Infinity;
+  if(d<=WARN){
+    $('#cueLabel').textContent=up.m.label;
+    $('#cueWhen').textContent=d===0?'Now':`in ${d} word${d===1?'':'s'}`;
+    strip.classList.toggle('now',d===0);strip.hidden=false;
+  }else if(hold){
+    $('#cueLabel').textContent=hold;$('#cueWhen').textContent='Now';strip.classList.add('now');strip.hidden=false;
+  }else strip.hidden=true;
+}
+function speakerAfter(g,own){
+  for(let j=all[g].at;j<words.length;j++){const c=words[j].sp.dataset.char;if(c&&c!==own)return c}
+  return null;
+}
+function openMarkSheet(g){
+  editIdx=g;const m=markers.get(g);
+  const isAction=!all[g].sp.dataset.char;
+  $('#mkWord').textContent=all[g].el.textContent+(isAction?' (action)':'');
+  const own=all[g].sp.dataset.char,after=speakerAfter(g,own);
+  const opts=[];if(own)opts.push('Rack to '+own);if(after&&after!==own)opts.push('Rack to '+after);
+  Object.keys(hueOf).forEach(c=>{const o='Rack to '+c;if(!opts.includes(o))opts.push(o)});
+  opts.push('Pull wide','Hold');
+  const q=$('#mkQuick');q.textContent='';
+  opts.forEach(o=>{const b=el('button','tbtn',o);b.type='button';b.onclick=()=>{$('#mkLabel').value=o;$('#mkLabel').focus()};q.append(b)});
+  $('#mkLabel').value=m?m.label:(opts[0]||'Rack');
+  $('#mkDelete').hidden=!m;$('#mkClear').textContent='Clear all marks';$('#mkClear').hidden=!markers.size;
+  $('#mksheet').hidden=false;
+}
+function closeMarkSheet(){$('#mksheet').hidden=true;editIdx=-1}
+function setMarkMode(on){
+  markMode=on;$('#markMode').setAttribute('aria-pressed',String(on));document.body.classList.toggle('marking',on);
+  $('#marksbar').hidden=!on;
+  if(on)banner('Marks on: tap a word to place a focus mark before it. Tap a mark to edit it. Press Marks again when you’re done.',6000);
+  else{closeMarkSheet();bannerEl.hidden=true}
+}
+$('#markMode').onclick=()=>setMarkMode(!markMode);
+$('#mkSave').onclick=()=>{const l=$('#mkLabel').value.trim()||'Rack';if(editIdx>=0){placeMark(editIdx,l);saveMarks();updateCue()}closeMarkSheet()};
+$('#mkLabel').onkeydown=e=>{if(e.key==='Enter')$('#mkSave').click()};
+$('#mkDelete').onclick=()=>{if(editIdx>=0){removeMark(editIdx);saveMarks();updateCue()}closeMarkSheet()};
+$('#mkCancel').onclick=closeMarkSheet;
+$('#mkClear').onclick=e=>{
+  if(e.target.dataset.armed!=='1'){e.target.dataset.armed='1';e.target.textContent=`Tap again to clear ${markers.size}`;return}
+  e.target.dataset.armed='';[...markers.keys()].forEach(removeMark);saveMarks();updateCue();closeMarkSheet()};
+
+/* ---------- speech following ---------- */
+// Two words match if they are the same, one starts the other, they differ by a letter or two,
+// or they sound alike (same consonant skeleton): "Candice" for "Candace", "Fiora" for "Fiore".
+function skel(w){return w[0]+w.slice(1).replace(/ph/g,'f').replace(/[cq]/g,'k').replace(/z/g,'s').replace(/[aeiouyhw]/g,'').replace(/(.)\1+/g,'$1')}
+function within(a,b,max){
+  if(Math.abs(a.length-b.length)>max)return false;
+  let prev=Array.from({length:b.length+1},(_,j)=>j);
+  for(let i=1;i<=a.length;i++){const cur=[i];let lo=i;
+    for(let j=1;j<=b.length;j++){cur[j]=Math.min(prev[j]+1,cur[j-1]+1,prev[j-1]+(a[i-1]===b[j-1]?0:1));if(cur[j]<lo)lo=cur[j]}
+    if(lo>max)return false;prev=cur}
+  return prev[b.length]<=max;
+}
+const simMemo=new Map();
+function sim(a,b){
+  if(a===b)return true;
+  const la=a.length,lb=b.length;if(la<4||lb<4)return false;
+  if(a.startsWith(b)||b.startsWith(a))return true;
+  const k=a<b?a+'|'+b:b+'|'+a;let r=simMemo.get(k);if(r!==undefined)return r;
+  r=a[0]===b[0]&&((Math.min(la,lb)>=6&&within(a,b,Math.min(la,lb)>=9?2:1))||(()=>{const x=skel(a);return x.length>=3&&x===skel(b)})());
+  if(simMemo.size>20000)simMemo.clear();simMemo.set(k,r);return r;
+}
+function lcs(x,y){const d=Array.from({length:x.length+1},()=>new Array(y.length+1).fill(0));
+  for(let i=1;i<=x.length;i++)for(let j=1;j<=y.length;j++)d[i][j]=sim(x[i-1],y[j-1])?d[i-1][j-1]+1:Math.max(d[i-1][j],d[i][j-1]);
+  return d[x.length][y.length]}
+function track(tail){
+  if(!tail.length||!words.length)return;
+  const a=tail[tail.length-1],b=tail[tail.length-2];
+  const base=Math.min(ptr,conf),[lo,hi]=lockRange();
+  let best=-1,bestS=-Infinity;const end=Math.min(hi-1,ptr+60);
+  for(let p=Math.max(lo,base-2);p<=end;p++){
+    const wn=words[p].n;if(!(sim(a,wn)||(b&&sim(b,wn))))continue;
+    const seg=[];for(let j=Math.max(0,p-9);j<=p;j++)seg.push(words[j].n);
+    const gap=p-base;
+    if(gap<=2&&sim(a,wn)){const adj=Math.max(lcs(tail,seg),1.5)-gap*0.03;if(adj>bestS){bestS=adj;best=p}continue}
+    const s=lcs(tail,seg);const need=Math.min(gap<=8?2:3,tail.length,p+1)+(gap>15?1:0);
+    if(s<need)continue;
+    const adj=s-(p-base)*0.03;if(adj>bestS){bestS=adj;best=p}
+  }
+  if(best>=0){if(best+1>=conf)confirm(best+1);if(best+1>ptr)setPtr(best+1);return}
+  if(best<0)resync(tail);
+}
+// Re-sync anywhere in the sides: a new take back at the top of a scene, or a scene read out of order.
+let lastResync=0;
+function resync(tail){
+  const locked=lockIdx>=0,[lo,hi]=lockRange();
+  const t=tail.slice(-6);if(t.length<(locked?3:4))return;
+  const now=Date.now();if(now-lastResync<(locked?700:1200))return;
+  const a=t[t.length-1],need=locked?Math.max(3,t.length-2):Math.max(4,t.length-1);
+  let best=-1,bestS=0,second=-1;
+  for(let p=lo;p<hi;p++){
+    if(p>=Math.min(ptr,conf)-2&&p<=ptr+60)continue;
+    if(!sim(a,words[p].n))continue;
+    const seg=[];for(let j=Math.max(0,p-7);j<=p;j++)seg.push(words[j].n);
+    const sc=lcs(t,seg);if(sc<need)continue;
+    if(sc>bestS){second=best;bestS=sc;best=p}else if(sc===bestS&&Math.abs(p-best)>10)second=p;
+  }
+  if(best<0)return;
+  if(second>=0&&Math.abs(second-best)>10&&bestS===lcs(t,words.slice(Math.max(0,second-7),second+1).map(w=>w.n)))return; // ambiguous: same words in two places
+  lastResync=now;
+  jumpTo(best+1);follow(words[Math.min(best+1,words.length-1)].el,true);
+  heard=[];
+}
+/* ---------- latency compensation ----------
+   Recognition arrives 0.5-1.5 s after the words are spoken. While the mic hears a voice, move ahead at the
+   reader's measured pace, never past the end of the current line; when the voice stops on the last words of
+   a line, finish the line. Recognition then confirms or corrects. */
+// On iPhone, opening the mic a second time for the level meter starves speech recognition (it hears audio but no words),
+// so prediction is never used there.
+const IOS_DEV=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+// Inside the native iPhone app, speech, the mic level and haptics come from Swift instead of the browser.
+const NATIVE=!!(window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.native);
+function native(msg){try{window.webkit.messageHandlers.native.postMessage(msg)}catch(_){}}
+let predictOn=!IOS_DEV||NATIVE;try{if(!IOS_DEV||NATIVE)predictOn=localStorage.getItem('sp-predict')!=='0'}catch(_){}
+let vad=null,rate=2.6,pred=0,voiced=false,lastVoice=0,voiceStart=0,voicedSec=0,confAt=0;
+let blockEnd=[];
+function buildBlockEnds(){blockEnd=new Array(words.length);let e=words.length-1;
+  for(let i=words.length-1;i>=0;i--){if(i===words.length-1||words[i+1].sp!==words[i].sp)e=i;blockEnd[i]=e}}
+function predReset(){pred=ptr;voicedSec=0}
+function confirm(n){
+  const k=n-conf;
+  if(k>0&&voicedSec>0.35){const inst=k/voicedSec;rate=Math.min(4.5,Math.max(1.5,rate*0.7+inst*0.3))}
+  if(k>0)voicedSec=0;
+  conf=n;if(pred<n)pred=n;confAt=performance.now();
+}
+let vadFloor=0.004,vadLast=0;
+function vadFeed(rms){
+  const now=performance.now(),dt=vadLast?Math.min(0.2,(now-vadLast)/1000):0.04;vadLast=now;
+  vadFloor=rms<vadFloor?vadFloor*0.9+rms*0.1:vadFloor*0.999+rms*0.001;
+  const on=rms>Math.max(0.006,vadFloor*3.2);
+  if(on){if(!voiced){voiced=true;voiceStart=now}lastVoice=now}
+  else if(voiced&&now-lastVoice>140)voiced=false;
+  predictTick(dt,now);
+}
+async function startVad(){
+  stopVad();
+  if(NATIVE){if(predictOn)vad={native:true};return}   // level events arrive from the app
+  if(!predictOn||!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)return;
+  try{
+    const stream=await navigator.mediaDevices.getUserMedia({audio:micId&&!isIOS?{deviceId:{exact:micId},echoCancellation:false,noiseSuppression:false}:{echoCancellation:false,noiseSuppression:false}});
+    const ctx=new (window.AudioContext||window.webkitAudioContext)();if(ctx.state==='suspended')ctx.resume().catch(()=>{});
+    const an=ctx.createAnalyser();an.fftSize=1024;ctx.createMediaStreamSource(stream).connect(an);
+    const buf=new Float32Array(an.fftSize);
+    const timer=setInterval(()=>{
+      an.getFloatTimeDomainData(buf);let sum=0;for(const v of buf)sum+=v*v;vadFeed(Math.sqrt(sum/buf.length));
+    },40);
+    vad={stream,ctx,timer};
+  }catch(_){vad=null}
+}
+function stopVad(){if(!vad)return;if(!vad.native){clearInterval(vad.timer);vad.stream.getTracks().forEach(t=>t.stop());vad.ctx.close().catch(()=>{})}vad=null;voiced=false;vadLast=0}
+function predictTick(dt,now){
+  if(!listening||!words.length||ptr>=words.length)return;
+  if(lockIdx>=0&&ptr>=lockRange()[1])return;
+  const cur=Math.min(ptr,words.length-1),end=blockEnd[cur];
+  if(end===undefined)return;
+  if(voiced&&now-voiceStart>120){
+    voicedSec+=dt;
+    if(pred<ptr)pred=ptr;
+    pred=Math.min(pred+rate*dt,end);           // stop on the last word of the line
+    if(Math.floor(pred)>ptr)setPtr(Math.floor(pred));
+  }else if(!voiced&&ptr>=end-1&&ptr<=end&&now-lastVoice>260&&now-lastVoice<1500&&lastVoice>confAt-4000){
+    setPtr(end+1);pred=end+1;                  // voice stopped on the last words: the line is done
+  }
+}
+let nativeEngine='',nativeRoute='';
+class NativeSR{
+  constructor(){this.continuous=true;this.interimResults=true;this.lang='en-US';NativeSR.cur=this}
+  start(){native({cmd:'start',contextual:contextWords()})}
+  stop(){native({cmd:'stop'})}
+  abort(){}            // a replacement recogniser is about to start; the app keeps its session
+}
+function contextWords(){
+  // Help the recogniser with this script's names and unusual words.
+  const out=new Set(Object.keys(hueOf).map(c=>c.charAt(0)+c.slice(1).toLowerCase()));
+  for(const r of all){const t=r.el.textContent.replace(/[^A-Za-z'’-]/g,'');if(t.length>=7||/^[A-Z][a-z]+$/.test(t)&&t.length>=5)out.add(t);if(out.size>=100)break}
+  return [...out].slice(0,100);
+}
+window.__native=ev=>{
+  if(ev.type==='level'){$('#micLevel').style.width=Math.min(100,ev.rms*900)+'%';if(vad&&vad.native)vadFeed(ev.rms);return}
+  if(ev.type==='route'){nativeRoute=ev.name||'';const h=$('#micHint');if(h)h.textContent='Listening through: '+(nativeRoute||'iPhone microphone')+'. Plug in the Comtek or a USB interface and the app switches to it.';return}
+  if(ev.type==='status'){const hl=$('#heardLine');hl.hidden=false;hl.textContent='';hl.append(el('b',null,'Mic: '),ev.text||'');return}
+  const r=NativeSR.cur;if(!r)return;
+  if(ev.type==='start'){nativeEngine=ev.engine||'';r.onstart&&r.onstart();r.onaudiostart&&r.onaudiostart()}
+  else if(ev.type==='result'){r.onresult&&r.onresult({resultIndex:0,results:[Object.assign([{transcript:ev.text||''}],{isFinal:!!ev.final})]})}
+  else if(ev.type==='error'){r.onerror&&r.onerror({error:ev.code||'native',message:ev.message||''});if(ev.message){const hl=$('#heardLine');hl.hidden=false;hl.textContent='';hl.append(el('b',null,'Mic error: '),ev.message)}}
+  else if(ev.type==='end'){r.onend&&r.onend()}
+};
+const SR=NATIVE?NativeSR:(window.SpeechRecognition||window.webkitSpeechRecognition);
+$('#predictOn').checked=predictOn;
+if(IOS_DEV&&!NATIVE){$('#predictOn').disabled=true;$('#predictOn').parentElement.style.opacity='.5';$('#predictOn').parentElement.title='Not available on iPhone: it stops speech recognition from hearing words.'}
+$('#predictOn').onchange=e=>{predictOn=e.target.checked;try{localStorage.setItem('sp-predict',predictOn?'1':'0')}catch(_){}if(listening){predictOn?startVad():stopVad()}};
+const LANG=navigator.language||'en-US';
+let onDevice=false;
+try{onDevice=localStorage.getItem('sp-local')==='1'}catch(_){}
+
+function setLocalNote(t){$('#localNote').textContent=t}
+async function enableOnDevice(){
+  setLocalNote('Checking…');
+  try{
+    let st=await SR.available({langs:[LANG],processLocally:true});
+    if(st==='downloadable'||st==='downloading'){
+      setLocalNote('Downloading Chrome\'s speech model. This happens once and can take a minute…');
+      const ok=await SR.install({langs:[LANG],processLocally:true});
+      st=ok?'available':'unavailable';
+    }
+    if(st==='available'){onDevice=true;try{localStorage.setItem('sp-local','1')}catch(_){}setLocalNote('On. Listening runs on this computer.');return}
+    setLocalNote("This computer can't run Chrome's on-device speech. Cloud recognition will be used.");
+  }catch(_){setLocalNote("Couldn't turn it on. Cloud recognition will be used.")}
+  onDevice=false;$('#localSR').checked=false;try{localStorage.removeItem('sp-local')}catch(_){}
+}
+const MIC_MSG="Couldn't use the microphone. Allow microphone access for this site in your browser settings, then press Listen again. On an iPhone, if Chrome still refuses, open this page in Safari. Back and Next still work, as do Space and the arrow keys.";
+let rec=null,listening=false,lock=null,micTrack=null;
+let micId='';try{micId=localStorage.getItem('sp-mic')||''}catch(_){}
+const isIOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+async function listMics(){
+  const sel=$('#micSel');
+  if(!navigator.mediaDevices||!navigator.mediaDevices.enumerateDevices){sel.disabled=true;$('#micFind').hidden=true;return}
+  let mics=[];try{mics=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audioinput'&&d.deviceId&&d.deviceId!=='default')}catch(_){}
+  const named=mics.some(m=>m.label);
+  sel.textContent='';sel.append(new Option('System default',''));
+  mics.forEach((m,i)=>sel.append(new Option(m.label||('Microphone '+(i+1)),m.deviceId)));
+  if(micId&&!mics.some(m=>m.deviceId===micId)){micId=''}
+  sel.value=micId;
+  $('#micFind').hidden=named;
+}
+let meterStream=null,meterRaf=0,meterCtx=null;
+function stopMeter(){cancelAnimationFrame(meterRaf);if(meterStream)meterStream.getTracks().forEach(t=>t.stop());meterStream=null;if(meterCtx)meterCtx.close().catch(()=>{});meterCtx=null;$('#micLevel').style.width='0'}
+function runMeter(stream){
+  try{
+    meterCtx=new (window.AudioContext||window.webkitAudioContext)();
+    if(meterCtx.state==='suspended')meterCtx.resume().catch(()=>{});
+    const an=meterCtx.createAnalyser();an.fftSize=512;meterCtx.createMediaStreamSource(stream).connect(an);
+    const buf=new Uint8Array(an.fftSize);
+    const tick=()=>{an.getByteTimeDomainData(buf);let pk=0;for(const v of buf)pk=Math.max(pk,Math.abs(v-128));
+      $('#micLevel').style.width=Math.min(100,pk/128*220)+'%';meterRaf=requestAnimationFrame(tick)};tick();
+  }catch(_){}
+}
+async function testMic(){
+  if(NATIVE)return;   // the app owns the mic
+  stopMeter();
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)return;
+  try{
+    meterStream=await navigator.mediaDevices.getUserMedia({audio:micId?{deviceId:{exact:micId}}:true});
+    await listMics();
+    if($('#setup').hidden||listening){stopMeter();return}
+    runMeter(meterStream);
+  }catch(e){$('#micHint').textContent="Couldn't open that microphone. Check it's connected and that this site is allowed to use the mic, then try again."}
+}
+$('#micFind').onclick=testMic;
+$('#micSel').onchange=e=>{micId=e.target.value;try{localStorage.setItem('sp-mic',micId)}catch(_){}testMic()};
+if(navigator.mediaDevices&&navigator.mediaDevices.addEventListener)navigator.mediaDevices.addEventListener('devicechange',listMics);
+if(isIOS)$('#micHint').textContent='On iPhone and iPad, iOS picks the microphone. Plug in or connect the mic you want (wired, Lightning/USB-C or Bluetooth) and it switches to it. The bar shows what it\'s hearing.';
+listMics();
+if(SR&&typeof SR.available==='function'&&!isIOS){$('#localWrap').hidden=false;$('#localSR').checked=onDevice;
+  $('#localSR').onchange=e=>{$('#localNote').hidden=false;if(e.target.checked)enableOnDevice();else{onDevice=false;try{localStorage.removeItem('sp-local')}catch(_){}setLocalNote('Off. Cloud recognition will be used.')}}}
+async function getMicTrack(){
+  if(!micId||isIOS)return null;
+  try{const st=await navigator.mediaDevices.getUserMedia({audio:{deviceId:{exact:micId}}});return st.getAudioTracks()[0]||null}
+  catch(_){return null}
+}
+function recStart(){
+  if(micTrack&&micTrack.readyState==='live'){try{rec.start(micTrack);return}catch(_){}}
+  rec.start();
+}
+function setListenUI(){$('#listen').setAttribute('aria-pressed',String(listening));$('#listenLabel').textContent=listening?'Listening':'Listen';document.body.classList.toggle('listening',listening)}
+const iosHomeScreen=()=>!NATIVE&&isIOS&&(navigator.standalone===true||matchMedia('(display-mode: standalone)').matches);
+const HOME_MSG="iPhone doesn't allow speech recognition inside apps added to the Home Screen, so Listen can't work here. Open hzcamera.github.io/Script-Reader in Safari instead. Back, Next, tapping a word and the pedal still work here.";
+let wordsAt=0,hintTimer=0,lastText='',recActive=false,everStarted=false,restartN=0,restartTimer=0,lastAct=0,watchdog=0;
+function makeRec(){
+  try{if(rec){rec.onend=rec.onerror=rec.onresult=rec.onstart=rec.onaudiostart=null;rec.abort()}}catch(_){}
+  rec=new SR();rec.continuous=true;rec.interimResults=true;rec.maxAlternatives=1;rec.lang=LANG;
+  if(onDevice){try{rec.processLocally=true}catch(_){}}
+  const mode=NATIVE?(nativeEngine||'iPhone'):onDevice?'on-device':'cloud';
+  const hl=$('#heardLine');
+  rec.onstart=()=>{recActive=true;everStarted=true;restartN=0;lastAct=Date.now();if(!lastText){hl.hidden=false;hl.innerHTML='';hl.append(el('b',null,'Mic on ('+mode+'): '),'waiting for speech…')}};
+  rec.onaudiostart=()=>{clearTimeout(hintTimer);hintTimer=setTimeout(()=>{
+      if(listening&&Date.now()-wordsAt>8000){hl.hidden=false;hl.textContent='';hl.append(el('b',null,'No words yet: '),NATIVE?'check the level bar in Settings moves; if the sound comes from a Comtek, lower its volume.':IOS_DEV?'check Dictation is on (Settings › General › Keyboard), and if the sound comes from a Comtek, lower its volume.':'check the right mic is picked in Settings and its level bar moves.')}},8000);
+    if(!lastText){hl.textContent='';hl.append(el('b',null,'Mic on: '),'hearing audio, waiting for words…')}};
+  rec.onresult=e=>{lastAct=Date.now();wordsAt=Date.now();let interim='';
+    for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];if(r.isFinal){heard.push(...norms(r[0].transcript));lastText+=' '+r[0].transcript}else interim+=' '+r[0].transcript}
+    lastText=lastText.slice(-200);
+    hl.textContent='';hl.append(el('b',null,'Heard: '),(lastText+interim).trim().slice(-120));
+    if(heard.length>40)heard=heard.slice(-40);
+    track(heard.concat(norms(interim)).slice(-8))};
+  rec.onerror=e=>{
+    lastAct=Date.now();
+    if(['no-speech','aborted'].includes(e.error))return;           // silence: the session ends and restarts by itself
+    if(everStarted&&e.error==='network'){hl.hidden=false;hl.textContent='';hl.append(el('b',null,'Mic: '),'connection dropped, reconnecting…');return}
+    if(everStarted&&['not-allowed','service-not-allowed'].includes(e.error)&&!micTrack&&!vad){stopListen();banner('Listening paused after a long silence. Tap Listen to carry on.',8000);return}
+    if(e.error){hl.hidden=false;hl.textContent='';hl.append(el('b',null,'Mic error: '),e.error)}
+    if(vad&&isIOS&&e.error&&!['no-speech','aborted'].includes(e.error)){predictOn=false;try{localStorage.setItem('sp-predict','0')}catch(_){}$('#predictOn').checked=false;stopListen();banner('Predict ahead was turned off because this iPhone couldn’t share the mic with speech recognition. Press Listen again.',7000);return}
+    if(vad&&e.error==='audio-capture'){predictOn=false;try{localStorage.setItem('sp-predict','0')}catch(_){}$('#predictOn').checked=false;stopListen();banner('Prediction was turned off because this device can’t share the mic. Press Listen again.',7000);return}
+    if(micTrack&&!e.retried&&['audio-capture','not-allowed','service-not-allowed','bad-grammar','language-not-supported'].includes(e.error)){
+      const name=($('#micSel').selectedOptions[0]||{}).textContent||'the chosen mic';
+      micTrack.stop();micTrack=null;micId='';try{localStorage.setItem('sp-mic','')}catch(_){}$('#micSel').value='';
+      stopListen();banner(`Couldn't listen through ${name} (${e.error}), so the app switched back to the system default mic. Try Listen again.`,8000);return}
+    if(onDevice&&(e.error==='language-not-supported'||e.error==='service-not-allowed')){onDevice=false;try{localStorage.removeItem('sp-local')}catch(_){}$('#localSR').checked=false;stopListen();startListen();return}
+    if(['not-allowed','service-not-allowed','audio-capture'].includes(e.error)){stopListen();banner(MIC_MSG)}
+    else if(e.error==='network'){stopListen();banner('Speech recognition needs an internet connection. Check the connection and press Listen again.')}};
+  rec.onend=()=>{recActive=false;lastAct=Date.now();if(listening)keepAlive()};
+}
+// The recogniser ends its session after a few seconds of silence (and sometimes for no reason).
+// While Listen is on, start a fresh one straight away, backing off if the browser refuses.
+function keepAlive(){
+  if(!listening)return;
+  clearTimeout(restartTimer);
+  const delay=[0,150,400,800,1500,3000][Math.min(restartN,5)];restartN++;
+  if(restartN>3){const hl=$('#heardLine');hl.hidden=false;hl.textContent='';hl.append(el('b',null,'Mic: '),'restarting…')}
+  restartTimer=setTimeout(()=>{
+    if(!listening||recActive)return;
+    try{makeRec();recStart()}catch(_){keepAlive()}
+  },delay);
+}
+async function startListen(){
+  if(iosHomeScreen()){banner(HOME_MSG);return}
+  if(!SR){banner("This browser doesn't offer speech recognition. Use Chrome or Safari, or move through the scene with Back and Next.");return}
+  everStarted=false;restartN=0;lastText='';makeRec();
+  stopMeter();
+  if(micTrack){micTrack.stop();micTrack=null}
+  if(micId&&!isIOS)micTrack=await getMicTrack();
+  if(micId&&!isIOS&&!micTrack)banner("Couldn't open the chosen microphone, so the system default is being used. Pick another in Settings.",6000);
+  try{recStart()}catch(_){banner(MIC_MSG);return}
+  listening=true;heard=[];setListenUI();bannerEl.hidden=true;conf=ptr;predReset();if(!isIOS||NATIVE)startVad();if(NATIVE)native({cmd:'awake',on:true});
+  clearInterval(watchdog);watchdog=setInterval(()=>{if(!listening){clearInterval(watchdog);return}if(!recActive&&Date.now()-lastAct>2500)keepAlive()},1000);
+  if(navigator.wakeLock)navigator.wakeLock.request('screen').then(l=>lock=l).catch(()=>{});
+  if(nextEl)follow(nextEl,true);
+}
+function stopListen(){if(NATIVE)native({cmd:'awake',on:false});listening=false;clearTimeout(hintTimer);clearTimeout(restartTimer);clearInterval(watchdog);recActive=false;stopVad();$('#heardLine').hidden=true;try{rec&&rec.stop()}catch(_){}if(micTrack){micTrack.stop();micTrack=null}setListenUI();if(lock){lock.release().catch(()=>{});lock=null}}
+
+/* ---------- loading ---------- */
+/* ---------- saved sides ---------- */
+const LIB_MAX=12;
+function libRead(){try{return JSON.parse(localStorage.getItem('sp-lib')||'[]')}catch(_){return []}}
+function libWrite(list){
+  while(list.length){
+    try{localStorage.setItem('sp-lib',JSON.stringify(list));return true}
+    catch(_){if(list.length===1)break;list.pop()}
+  }
+  return false;
+}
+function libSave(name,blks){
+  const list=libRead().filter(x=>x.name!==name);
+  list.unshift({name,blocks:blks,ts:Date.now()});
+  if(list.length>LIB_MAX)list.length=LIB_MAX;
+  const ok=libWrite(list);
+  try{localStorage.setItem('sp-last',name)}catch(_){}
+  return ok;
+}
+function libOpen(name){
+  const it=libRead().find(x=>x.name===name);if(!it)return false;
+  it.ts=Date.now();const list=libRead().filter(x=>x.name!==name);list.unshift(it);libWrite(list);
+  return load(it.blocks,it.name,true);
+}
+function libRemove(name){
+  libWrite(libRead().filter(x=>x.name!==name));
+  try{if(localStorage.getItem('sp-last')===name)localStorage.removeItem('sp-last')}catch(_){}
+  renderLib();
+}
+function ago(ts){const m=Math.round((Date.now()-ts)/60000);if(m<1)return 'just now';if(m<60)return m+' min ago';const h=Math.round(m/60);if(h<24)return h+' h ago';const d=Math.round(h/24);return d===1?'yesterday':d+' days ago'}
+function renderLib(){
+  const list=libRead(),ul=$('#lib');ul.textContent='';
+  $('#libWrap').hidden=!list.length;
+  list.forEach(it=>{
+    const li=el('li');if(it.name===docName)li.classList.add('cur');
+    const nScenes=it.blocks.filter(b=>b.type==='scene').length,nLines=it.blocks.filter(b=>b.type==='speech').length;
+    const info=el('div','ln');info.append(el('span','lt',it.name),el('span','lm',`${nScenes?nScenes+' scene'+(nScenes===1?'':'s')+' · ':''}${nLines} lines · opened ${ago(it.ts)}`));
+    const open=el('button','tbtn',it.name===docName?'Open now':'Open');open.type='button';open.disabled=it.name===docName;
+    open.onclick=()=>libOpen(it.name);
+    const del=el('button','tbtn','Remove');del.type='button';
+    del.onclick=()=>{if(del.dataset.armed!=='1'){del.dataset.armed='1';del.textContent='Tap to confirm';return}libRemove(it.name)};
+    li.append(info,open,del);ul.append(li);
+  });
+}
+function load(blocksIn,name,fromLib){
+  if(!blocksIn.some(b=>b.type==='speech')){statusEl.textContent="Couldn't find any character names. Check that names are in capitals on their own line, with dialogue directly below.";return false}
+  blocks=blocksIn;hidden.clear();docName=name;closeMarkSheet();
+  if(!fromLib&&name!=='Sample: The Truck'&&!libSave(name,blocksIn))banner("These sides are too large to keep in this browser, so they'll need loading again next time.",6000);
+  if(name==='Sample: The Truck'){try{localStorage.setItem('sp-last','Sample: The Truck')}catch(_){}}
+  const n=render();
+  $('#docname').textContent=name;$('#setup').hidden=true;$('#openSetup').setAttribute('aria-expanded','false');stopMeter();statusEl.textContent='';
+  scrollTo({top:0});
+  renderLib();
+  if(fromLib)banner(`Opened ${name}.`,3000);else banner(`Loaded ${n} character${n===1?'':'s'} and ${starts.length} lines. Tap a character to turn its highlight off, or tap any word to jump there.`,6000);
+  return true;
+}
+$('#file').onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;statusEl.textContent='Reading '+f.name+'…';
+  try{
+    let b;
+    if(/\.pdf$/i.test(f.name)||f.type==='application/pdf'){
+      if(!window.pdfjsLib){statusEl.textContent="The PDF reader didn't load. Check your connection, or paste the text instead.";return}
+      b=await parsePdf(f)}
+    else b=parseText(await f.text());
+    load(b,f.name.replace(/\.[^.]+$/,''));
+  }catch(err){statusEl.textContent='Could not read that file: '+err.message+'.'}
+  e.target.value='';
+};
+$('#usePaste').onclick=()=>{const t=$('#paste').value;if(!t.trim()){statusEl.textContent='Paste a scene into the box first.';return}const b=parseText(t);const sc=b.find(x=>x.type==='scene');
+  const stamp=new Date().toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+  load(b,'Pasted'+(sc?': '+(sc.num?sc.num+' ':'')+sc.text:'')+' ('+stamp+')')};
+$('#useSample').onclick=()=>load(parseText(SAMPLE),'Sample: The Truck');
+$('#openSetup').onclick=()=>{const s=$('#setup');s.hidden=!s.hidden;if(!s.hidden)renderLib();$('#openSetup').setAttribute('aria-expanded',String(!s.hidden));if(!s.hidden){scrollTo({top:0});listMics();if(meterStream===null&&$('#micFind').hidden)testMic()}else stopMeter()};
+$('#closeSetup').onclick=()=>{$('#setup').hidden=true;$('#openSetup').setAttribute('aria-expanded','false');stopMeter()};
+$('#trackAction').onchange=e=>{trackAction=e.target.checked;closeMarkSheet();if(blocks.length)render()};
+function topOfScene(){
+  if(!words.length)return;
+  const si=currentScene(),sc=scenes[si];
+  const start=lockIdx>=0?lockRange()[0]:(sc?sc.start:0);
+  jumpTo(start);
+  const head=sc&&sc.el;
+  if(head)head.scrollIntoView({behavior:reduce?'auto':'smooth',block:'start'});else if(words[start])follow(words[start].el,true);
+}
+$('#top').onclick=topOfScene;
+$('#next').onclick=nextLine;$('#prev').onclick=prevLine;
+$('#listen').onclick=()=>listening?stopListen():startListen();
+scriptEl.onclick=e=>{
+  const mk=e.target.closest('.mk');if(mk){openMarkSheet(+mk.dataset.mk);return}
+  const w=e.target.closest('.w');if(!w||w.dataset.g===undefined)return;
+  if(markMode){openMarkSheet(+w.dataset.g);return}
+  if(lockIdx>=0){const tgt=w.dataset.i!==undefined?+w.dataset.i:all[+w.dataset.g].at;const si=sceneOfWord(tgt);if(si!==lockIdx)setLock(si,true)}
+  jumpTo(w.dataset.i!==undefined?+w.dataset.i:all[+w.dataset.g].at);follow(all[+w.dataset.g].el)};
+
+let fs=18;try{fs=+localStorage.getItem('sp-fs')||18}catch(_){}
+function applyFs(){document.documentElement.style.setProperty('--fs',fs+'px');try{localStorage.setItem('sp-fs',fs)}catch(_){}}
+$('#smaller').onclick=()=>{fs=Math.max(14,fs-2);applyFs()};
+$('#bigger').onclick=()=>{fs=Math.min(34,fs+2);applyFs()};
+applyFs();
+
+addEventListener('keydown',e=>{
+  if(e.target.closest('textarea,input'))return;
+  if([' ','ArrowDown','PageDown','ArrowRight'].includes(e.key)){e.preventDefault();nextLine()}
+  else if(['ArrowUp','PageUp','ArrowLeft'].includes(e.key)){e.preventDefault();prevLine()}
+  else if(e.key==='t'||e.key==='T'||e.key==='Home'){e.preventDefault();topOfScene()}
+  else if(e.key==='l'||e.key==='L'){listening?stopListen():startListen()}
+  else if(e.key==='m'||e.key==='M'){setMarkMode(!markMode)}
+});
+document.addEventListener('visibilitychange',()=>{if(listening&&document.visibilityState==='visible'&&navigator.wakeLock)navigator.wakeLock.request('screen').then(l=>lock=l).catch(()=>{})});
+
+(function boot(){
+  let last=null;try{last=localStorage.getItem('sp-last')}catch(_){}
+  const it=last&&libRead().find(x=>x.name===last);
+  if(it){blocks=it.blocks;docName=it.name;render();$('#docname').textContent=it.name}
+  else{blocks=parseText(SAMPLE);render();$('#docname').textContent='Sample: The Truck'}
+  renderLib();
+})();
+
+/* ---------- offline ---------- */
+(function offline(){
+  const note=$('#offlineNote');
+  const say=t=>{if(note)note.textContent=t};
+  if(iosHomeScreen()){const n=$('#offlineNote');if(n)n.textContent=HOME_MSG}
+  if(NATIVE){say('Built into the app: everything, including listening, works with no signal once the speech model has downloaded.');return}
+  if(!('serviceWorker' in navigator)||location.protocol==='file:'){say('Offline use needs the app opened from its web address.');return}
+  navigator.serviceWorker.register('sw.js').then(reg=>{
+    const ready=()=>iosHomeScreen()?0:say('Ready offline. This app, your saved sides, marks and settings all work with no signal. Following the read by mic still needs a connection, unless Chrome’s on-device speech is turned on above.');
+    if(navigator.serviceWorker.controller)ready();
+    navigator.serviceWorker.ready.then(ready);
+  }).catch(()=>say("Couldn't set up offline use in this browser."));
+  const net=()=>{if(!navigator.onLine)banner('No connection. The app works offline; following by mic needs a connection on most phones.',5000)};
+  addEventListener('offline',net);
+})();
+
+/* ---------- native app setup ---------- */
+if(NATIVE){
+  $('.microw').hidden=true;$('#localWrap').hidden=true;
+  const h=$('#micHint');if(h)h.textContent='Listening through the iPhone microphone. Plug in the Comtek or a USB interface and the app switches to it.';
+  $('#hapticWrap').hidden=false;$('#hapticOn').checked=hapticOn;
+  $('#hapticOn').onchange=e=>{hapticOn=e.target.checked;try{localStorage.setItem('sp-haptic',hapticOn?'1':'0')}catch(_){}if(hapticOn)native({cmd:'haptic'})};
+  native({cmd:'ready'});
+}
+</script>
+
+</body>
+</html>

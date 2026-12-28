@@ -999,6 +999,7 @@ function contextWords(){
 window.__native=ev=>{
   if(ev.type==='level'){$('#micLevel').style.width=Math.min(100,ev.rms*900)+'%';if(vad&&vad.native)vadFeed(ev.rms);return}
   if(ev.type==='route'){nativeRoute=ev.name||'';const h=$('#micHint');if(h)h.textContent='Listening through: '+(nativeRoute||'iPhone microphone')+'. Plug in the Comtek or a USB interface and the app switches to it.';return}
+  if(ev.type==='status'){const hl=$('#heardLine');hl.hidden=false;hl.textContent='';hl.append(el('b',null,'Mic: '),ev.text||'');return}
   const r=NativeSR.cur;if(!r)return;
   if(ev.type==='start'){nativeEngine=ev.engine||'';r.onstart&&r.onstart();r.onaudiostart&&r.onaudiostart()}
   else if(ev.type==='result'){r.onresult&&r.onresult({resultIndex:0,results:[Object.assign([{transcript:ev.text||''}],{isFinal:!!ev.final})]})}
@@ -1056,6 +1057,7 @@ function runMeter(stream){
   }catch(_){}
 }
 async function testMic(){
+  if(NATIVE)return;   // the app owns the mic
   stopMeter();
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)return;
   try{
